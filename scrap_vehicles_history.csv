@@ -1,0 +1,66 @@
+Date,sr_no,party_name_urdu,party_name_english,vehicle_no,scrap_type_bill_urdu,scrap_type_bill_english,scrap_type_received_urdu,scrap_type_received_english,weight_kg,rate,note_urdu,note_english
+03-12-2026,1,ملک اسحاق,Malik Ishaq,3408,جی آئی بنڈل,GI Bundle,لوکل سٹل ہیوی سکریپ,Local Steel Heavy Scrap,11950.0,155.0,,
+03-12-2026,2,ملک اسحاق,Malik Ishaq,2985,جی آئی بنڈل,GI Bundle,مال اسٹوئل,Mal Stoel,11174.0,155.0,,
+03-12-2026,3,ملک اسحاق,Malik Ishaq,4980,جی آئی بنڈل,GI Bundle,مال اسٹوئل,Mal Stoel,16732.0,155.0,,
+03-12-2026,4,ملک اسحاق,Malik Ishaq,1202,جی آئی بنڈل,GI Bundle,مال سٹویلت,Mal Stoel,11202.0,155.0,,
+03-12-2026,5,حاجی شکیل,Haji Shakeel,9624,اٹو شیٹ کٹنگ ٹوکہ,Auto Sheet Cutting Toka,اٹو شیٹ کٹنگ ٹوکہ,Auto Sheet Cutting Toka,12144.0,5400.0,آٹو شیٹ کٹنگ ٹوکہ اور لوکل سٹیل ہیوی سکریپ,Auto sheet cutting toka and local steel heavy scrap
+02-12-2026,1,ملک اسحاق,Malik Ishaq,4980,لوکل بنڈل,Local Bundle,لوکل بنڈل,Local Bundle,12156.0,145.0,مڈل سکریپ مکس,Middle scrap mixed
+02-12-2026,2,ملک اسحاق,Malik Ishaq,7255,موٹر سکریپ,Motor Scrap,موٹر سکریپ,Motor Scrap,11626.0,155.0,گڈو سکریپ,Good scrap
+02-12-2026,3,کنگز ڈرینز,Kings Drains,پروڈکشن,موٹر سکریپ,Motor Scrap,موٹر سکریپ,Motor Scrap,2535.0,0.0,گڈو سکریپ,Good scrap
+01-12-2026,1,بلال علوی,Bilal Alvi,2926,آئی کیو سکریپ,IQ Scrap,سکریپ قسم وصول,Scrap Type Received,36215.0,151.5,12 ٹین پرزل انڈسٹریل سکریپ مکس ٹوکا,12 Tin Parzil Industrial Scrap Mix Toka
+30-11-2026,1,ملک اسحاق,Malik Ishaq,6514,حاجی سٹریٹ,Haji Street,گڑھت مکس ٹوکہ,Gurhat Mix Toka,12995.0,5200.0,155,155
+28-11-2026,1,عثمانیہ,Usmania,9624,آٹو شیٹ کٹنگ,Auto Sheet Cutting,آٹو شیٹ کٹنگ,Auto Sheet Cutting,14670.0,5200.0,گاڑی کے ڈرائیور سے لائف بیج والی بتی نیا پرچیز,New purchase of life badge light from vehicle driver
+28-11-2026,2,ملک اسحاق,Malik Ishaq,131,جل با بنڈل,Jal Bundle,لوکل منڈل+ جل با بنڈل,Local Bundle + Jal Bundle,13160.0,155.0,,
+28-11-2026,3,ملک اسحاق,Malik Ishaq,8981,جل با بنڈل,Jal Bundle,جل با بنڈل,Jal Bundle,13850.0,155.0,,
+28-11-2026,4,پشاور یاری پروڈکشن,Peshawar Yari Production,5597,آٹو مکس ٹو کا,Auto Mix Toka,صاف ٹو کا,Clean Toka,12026.0,5200.0,,
+28-11-2026,5,طاہر اینڈ برادرز,Tahir & Brothers,231,آٹو مکس ٹو کا,Auto Mix Toka,آٹو مکس ٹو کا,Auto Mix Toka,12375.0,5050.0,,
+27-11-2026,1,محمد اسحاق,Muhammad Ishaq,1443,سٹرپ ہولڈر,Strip Holder,جنگ پلانٹ پریس,Jang Plant Press,13032.0,155.0,شروع کے 360 کلو گرام سریا پر ریٹ کم ہو گا,Rate will be lower on the first 360 kg rebar
+27-11-2026,2,عتیق اینڈ برادرز,Ateeq & Brothers,1498,سٹرپ ہولڈر,Strip Holder,جنگ پلانٹ پریس,Jang Plant Press,12550.0,0.0,,
+27-11-2026,3,عتیق اینڈ برادرز,Ateeq & Brothers,8705,سٹرپ ہولڈر,Strip Holder,مسٹر جی کی کٹائی,Mr. G Cutting,5765.0,5550.0,,
+27-11-2026,4,M/S E-F برادرز,M/S E-F Brothers,2786,پیکنگ,Packing,M/S E-F کی کٹائی,M/S E-F Cutting,11255.0,5400.0,5400 کلو گرام ٹرک میں سریا موجود ہے,5400 kg rebar is present in truck
+31-07-26,1,این کے سٹیل,NK Steel,S399,سرپرنگ کٹا,Spring Katta,سرپرنگ کٹا,Spring Katta,12165.0,6350.0,,
+31-07-26,2,حمزہ قائم,Hamza Qaim,9326,روڈسٹ مشین کٹا,Roadside Machine Katta,روڈسٹ مشین کٹا,Roadside Machine Katta,12530.0,6100.0,,
+31-07-26,3,عمران عمر,Imran Umar,9987,بنکا کٹا,Banka Katta,بنکا کٹا,Banka Katta,11620.0,6100.0,,
+31-07-26,4,خاص,Khas,5852,روڈسٹ مشین کٹا,Roadside Machine Katta,روڈسٹ مشین کٹا,Roadside Machine Katta,11034.0,6150.0,,
+31-07-26,5,ایچ بی,HB,3119,سپر کٹا,Super Katta,سپر کٹا,Super Katta,5830.0,6400.0,,
+31-07-26,6,شیخ عرفان,Sheikh Irfan,6690,روڈسٹ مشین کٹا,Roadside Machine Katta,روڈسٹ مشین کٹا,Roadside Machine Katta,11292.0,6050.0,,
+31-07-26,7,خاص,Khas,2798,مشین کٹا,Machine Katta,مشین کٹا,Machine Katta,14740.0,6250.0,,
+01-08-24,1,دائما ٹریڈرز,Daimah Traders,1990,مشین ٹوکا,Machine Toka,مشین ٹوکا,Machine Toka,10758.0,0.0,,
+01-08-24,2,شوکت علی,Shaukat Ali,4368,مشین ٹوکا,Machine Toka,مشین ٹوکا,Machine Toka,11586.0,0.0,,
+01-08-24,3,مدینہ آرنمنٹ,Madina Ornament,2259,سرپرش ٹوکا,Superish Toka,سرپرش ٹوکا,Superish Toka,2259.0,0.0,,
+01-08-24,4,افضل مغل,Afzal Mughal,567,مشین ٹوکا,Machine Toka,مشین ٹوکا,Machine Toka,12518.0,0.0,,
+01-08-24,5,پاک القدم,Pak Al-Qadam,231,وائٹ مشین ٹوکا,White Machine Toka,وائٹ مشین ٹوکا,White Machine Toka,13006.0,0.0,,
+01-08-24,6,H.D ٹریڈنگ,H.D Trading,110,سپر مشین ٹوکا + آرنمنٹ مشین ٹوکا,Super Machine Toka + Ornament Machine Toka,سپر مشین ٹوکا + آرنمنٹ مشین ٹوکا,Super Machine Toka + Ornament Machine Toka,11238.0,0.0,,
+01-08-24,7,حق نواز,Haq Nawaz,5852,ورکنگ مشین ٹوکا,Working Machine Toka,ورکنگ مشین ٹوکا,Working Machine Toka,11138.0,0.0,,
+01-08-24,8,عمر بٹ,Umar Butt,2665,آرنمنٹ مشین ٹوکا,Ornament Machine Toka,آرنمنٹ مشین ٹوکا,Ornament Machine Toka,11236.0,0.0,,
+01-08-24,9,سلمان حسین,Salman Hussain,4090,مشین ٹوکا,Machine Toka,مشین ٹوکا,Machine Toka,11386.0,0.0,,
+31-07-2026,1,عثمان اسلم,Usman Aslam,5399,سٹیل کی کٹائی سکریپ,Steel Cutting Scrap,سٹرپ+اے آوکی سکریپ,Strip + AOK Scrap,12165.0,6350.0,مکرہ گاڑی 100% لوکل کی ہے۔,Mukrah vehicle is 100% local.
+31-07-2026,2,عثمان اسلم,Usman Aslam,9326,رڈھوٹ ریسیپ کی کٹائی,Radhote Receipt Cutting,سکریپ+AOK سکریپ,Scrap + AOK Scrap,12530.0,6100.0,ٹرین ٹرمنل سے مال AOK ہے،,"Material from train terminal is AOK,"
+31-07-2026,3,عثمان اسلم,Usman Aslam,9987,ڈیلی کلاسک,Daily Classic,گڈی سکریپ,Gaddi Scrap,11620.0,6100.0,مکرہ گاڑی کا سکریپ مکس ٹوکا ہے۔,Mukrah vehicle scrap is mixed toka.
+31-07-2026,4,H.B انڈسٹریز,H.B Industries,5852,سٹرپ+اے آوکی,Strip + AOK,سٹرپ کی کٹائی,Strip Cutting,11234.0,6150.0,مکرہ گاڑی سکریپ مکس ہے۔,Mukrah vehicle scrap is mixed.
+31-07-2026,5,عرفان,Irfan,3119,سٹرپ+اے آوکی سکریپ,Strip + AOK Scrap,سٹرپ کی کٹائی,Strip Cutting,5830.0,6400.0,ٹرین ٹرمنل سے مال AOK ہے۔,Material from train terminal is AOK.
+31-07-2026,6,H.B انڈسٹریز,H.B Industries,6690,آٹو شیٹ کٹائی,Auto Sheet Cutting,سٹرپ+AQ شیٹ+AO,Strip + AQ Sheet + AO,12292.0,6050.0,ٹرین ٹرمنل سے مال AOK ہے۔,Material from train terminal is AOK.
+31-07-2026,7,شیخ عرفان,Sheikh Irfan,2198,پیکجنگ,Packaging,پیکجنگ,Packaging,14740.0,6250.0,ٹرین ٹرمنل سے مال AOK ہے۔,Material from train terminal is AOK.
+31-07-2026,8,وقاص,Waqas,8151,پیکجنگ,Packaging,پیکجنگ,Packaging,12254.0,6300.0,ٹرین ٹرمنل سے مال AOK ہے۔,Material from train terminal is AOK.
+31-07-2026,9,وقاص,Waqas,4268,سٹرپ کلاسک,Strip Classic,سٹرپ+اے آوکی,Strip + AOK,11586.0,6300.0,مال AOK ہے.,Material is AOK.
+31-07-2026,10,عتیق الرحمن,Atiq-ur-Rehman,2665,پیکجنگ,Packaging,ارتقاء پیکجنگ سکریپ,Irtiqaa Packaging Scrap,11236.0,6100.0,مال AOK ہے.,Material is AOK.
+30-07-2026,1,عمران فیصل آباد,Imran Faisalabad,312,گڈز کرپ + مرشل,Goods Scrap + Mishal,گڈز کرپ + مرشل,Goods Scrap + Mishal,37335.0,172.5,متفرق گاڑی ٹرک پر باربری ہوئی۔,Mixed vehicle loading on truck.
+30-07-2026,2,پنجاب آرکیڈ,Punjab Arcde,2150,سری لائف,Sri Life,Reject گڈی کی,Reject Body,10775.0,6200.0,متفرق گاڑی ٹرک پر باربری ہوئی۔,Mixed vehicle loading on truck.
+30-07-2026,3,S-F ٹریڈرز,S-F Traders,4939,پیکٹس,Packets,ٹسرپس,Trisps,0.0,0.0,متفرق گاڑی ٹرک پر باربری ہوئی۔,Mixed vehicle loading on truck.
+24-08-2026,1,منصوب شاہین,Mansoor Shaheen,752,لوکل بنڈل,Local Bundle,لوکل بنڈل,Local Bundle,55220.0,0.0,,
+24-08-2026,2,منصوب شاہین,Mansoor Shaheen,541,لوکل بنڈل,Local Bundle,لوکل بنڈل,Local Bundle,53240.0,0.0,,
+24-08-2026,3,منصوب شاہین,Mansoor Shaheen,797,لوکل بنڈل,Local Bundle,لوکل بنڈل,Local Bundle,53550.0,0.0,,
+25-08-24,1,عمران فضل زیاد,Imran Fazal Ziad,1304,لوکل بنڈل,Local Bundle,لوکل بنڈل,Local Bundle,22775.0,0.0,,
+25-08-24,2,محبوب آیلید,Mehboob Aileed,481,لوکل بنڈل,Local Bundle,لوکل بنڈل,Local Bundle,22280.0,0.0,,
+25-08-24,3,محمد خان ملل آباد,Muhammad Khan Malal Abad,3057,لوکل بنڈل,Local Bundle,لوکل بنڈل,Local Bundle,22930.0,0.0,,
+25-08-24,4,دوشیزہ,Doshiza,472,ٹوکا سے آٹو شیٹ کٹنگ,Auto Sheet Cutting from Toka,ٹوکا سے آٹو شیٹ کٹنگ,Auto Sheet Cutting from Toka,13465.0,0.0,,
+18-08-2026,1,مسٹر غلام رسول,Mr. Ghulam Rasool,768,آر ٹی منرل,R.T. Mineral,آر ٹی منرل,R.T. Mineral,51910.0,160.0,,
+21-09-2026,1,اظہر اقبال بٹ,Azhar Iqbal Butt,286,کمپنی سکریپ,Company Scrap,آئی۔بی۔سی سکریپ,IBC Scrap,41575.0,160.0,,
+21-09-2026,2,اظہر اقبال بٹ,Azhar Iqbal Butt,2997,آئی۔بی۔سی سکریپ,IBC Scrap,آئی۔بی۔سی سکریپ,IBC Scrap,40085.0,160.0,,
+22-09-2026,1,اظہر اقبال اینڈ سنز,Azhar Iqbal & Sons,275,برآمدی سکریپ,Imported Scrap,بری کرپ,Heavy Scrap,38360.0,160.0,ڈالی مال میں,Included in stock
+04-12-2026,1,ملک اسحاق,Malik Ishaq,4980,لوکل بنڈل,Local Bundle,لوکل نٹ شٹل,Local Nut Shuttle,12728.0,155.0,ڈائٹ کٹنگ باریک بھاری مکس ہے,Diet cutting thin and heavy mix
+04-12-2026,2,کامران اینڈ سنز,Kamran & Sons,9624,آٹو اٹیچ شڈر,Auto Attach Shredded,آٹو + ڈائٹ,Auto + Diet,11668.0,5200.0,,
+04-12-2026,3,ملک اسحاق,Malik Ishaq,8320,لوکل بنڈل,Local Bundle,لوکل بنڈل,Local Bundle,14498.0,155.0,,
+04-12-2026,4,ملک اسحاق,Malik Ishaq,2985,لوکل بنڈل,Local Bundle,ڈائٹ کٹنگ + لوکل بنڈل,Diet Cutting + Local Bundle,11084.0,155.0,,
+04-12-2026,5,ملک اسحاق,Malik Ishaq,3004,لوکل بنڈل,Local Bundle,لوکل نٹ شٹل,Local Nut Shuttle,11765.0,155.0,,
+04-12-2026,6,عبید اللہ بٹ,Ubaidullah Butt,5692,ڈائٹ کٹنگ + لوکل,Diet Cutting + Local,ڈائٹ کٹنگ + لوکل,Diet Cutting + Local,11748.0,0.0,13604 سے 11350 بقایا 2254 پرانا ہے,"From 13604, 11350, remaining 2254 is old"

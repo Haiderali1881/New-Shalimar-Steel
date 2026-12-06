@@ -1,0 +1,10 @@
+streamlit
+pandas
+pillow
+google-genai
+pydantic
+openpyxl
+reportlab
+pypdfium2
+gspread
+google-auth
