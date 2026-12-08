@@ -395,6 +395,8 @@ def save_all_records(data: DailyLabReport, df: pd.DataFrame):
     furnace_per_ton = (total_units / total_prod) if total_prod else 0
     simn_per_ton = (total_simn / total_prod) if total_prod else 0
     wapda_total = data.wapda_off - data.wapda_on
+    pd.DataFrame(stock_rows).to_csv(STOCK_LEDGER_FILE, index=False)
+    push_all_to_gsheets()
 
     daily_rec = pd.DataFrame([{
         "Date": clean_date,
@@ -433,6 +435,8 @@ def save_all_records(data: DailyLabReport, df: pd.DataFrame):
 def save_scrap_records(s_report: DailyScrapReport, v_df: pd.DataFrame):
     clean_date = normalize_date_str(s_report.report_date)
     total_in = float(v_df["weight_kg"].sum())
+    pd.DataFrame(stock_rows).to_csv(STOCK_LEDGER_FILE, index=False)
+    push_all_to_gsheets()
 
     prod_kg = s_report.production_kg
     if prod_kg == 0 and os.path.exists(DAILY_HISTORY_FILE):
@@ -515,6 +519,8 @@ def save_commercial_records(c_rep: MasterCommercialReport, dispatch_df: pd.DataF
             old_d = old_d[old_d["Date"] != clean_date]
             d_copy = pd.concat([old_d, d_copy], ignore_index=True)
         d_copy.to_csv(BILLET_DISPATCH_FILE, index=False)
+        pd.DataFrame(disp_rows).to_csv(BILLET_DISPATCH_FILE, index=False)
+        push_all_to_gsheets()
 
 def save_store_records(rep_date: str, dept_df: pd.DataFrame, items_df: pd.DataFrame):
     clean_date = normalize_date_str(rep_date)
@@ -526,6 +532,8 @@ def save_store_records(rep_date: str, dept_df: pd.DataFrame, items_df: pd.DataFr
         i_copy = items_df.copy()
         i_copy.insert(0, "Date", clean_date)
         i_copy.to_csv(STORE_ITEMS_FILE, index=False)
+        pd.DataFrame(sum_rows).to_csv(STORE_SUMMARY_FILE, index=False)
+        push_all_to_gsheets()
 
 def load_uploaded_as_image(uploaded_file) -> Image.Image:
     if uploaded_file.name.lower().endswith(".pdf"):
@@ -555,10 +563,14 @@ def load_pdf_all_pages(uploaded_file) -> list[Image.Image]:
     return [Image.open(uploaded_file)]
 
 def call_gemini_with_fallback(client, image: Image.Image, prompt: str, schema):
+    if image.width > 1600 or image.height > 1600:
+        image = image.copy()
+        image.thumbnail((1600, 1600))
     now = time.time()
     last_call = st.session_state.get("_last_gemini_call", 0.0)
     if now - last_call < 4.0:
         time.sleep(4.0 - (now - last_call))
+
 
     clean_image = prepare_image_for_gemini(image)
     last_error = ""
@@ -686,6 +698,20 @@ def push_all_to_gsheets():
             ws.update([df_up.columns.values.tolist()] + df_up.values.tolist())
     return True
 
+def normalize_date_str(val):
+    dt = pd.to_datetime(str(val).strip(), dayfirst=True, format="mixed", errors="coerce")
+    return dt.strftime("%d-%m-%Y") if pd.notna(dt) else str(val).strip()
+
+def get_sorted_dates(series, prefix_options=None):
+    cleaned = series.dropna().apply(normalize_date_str)
+    unique_dates = list(dict.fromkeys(cleaned.tolist()))
+    sorted_dates = sorted(
+        unique_dates,
+        key=lambda x: pd.to_datetime(x, format="%d-%m-%Y", errors="coerce") or pd.Timestamp.min,
+        reverse=True
+    )
+    return (prefix_options or []) + sorted_dates
+
 # 3. Clean App UI
 st.set_page_config(page_title="New Shalimar Steel", layout="wide")
 sync_from_gsheets_once()
@@ -784,6 +810,7 @@ with tab_home:
     all_months = set()
     for df_tmp in [d_df, sd_df, h_df, cm_df]:
         if not df_tmp.empty and "Date" in df_tmp.columns:
+            df_tmp["Date"] = df_tmp["Date"].apply(normalize_date_str)
             df_tmp["Parsed_Date"] = pd.to_datetime(df_tmp["Date"], dayfirst=True, format="mixed", errors="coerce")
             df_tmp.sort_values("Parsed_Date", inplace=True)
             df_tmp["Month"] = df_tmp["Parsed_Date"].dt.strftime("%Y-%m").fillna("Unknown")
@@ -921,12 +948,19 @@ with tab_home:
     with inv_hdr1:
         st.markdown("### 📦 Raw Material, Alloy & Billet Grade Breakdown")
     with inv_hdr2:
-        period_dates = sorted(
-            list(set(f_d["Date"].astype(str).tolist() if not f_d.empty else []) | set(f_sd["Date"].astype(str).tolist() if not f_sd.empty else [])),
-            key=lambda x: pd.to_datetime(x, dayfirst=True, errors="coerce"),
-            reverse=True
-        )
-        sel_detail_date = st.selectbox("📅 Inspect Date", [f"Entire Period ({sel_month})"] + period_dates, key="home_detail_date")
+        if not d_df.empty:
+            d_df["Date"] = d_df["Date"].apply(normalize_date_str)
+        if not f_d.empty:
+            f_d["Date"] = f_d["Date"].apply(normalize_date_str)
+        if not f_sd.empty:
+            f_sd["Date"] = f_sd["Date"].apply(normalize_date_str)
+        combined_period_dates = pd.concat([
+            f_d["Date"] if not f_d.empty else pd.Series(dtype=str),
+            f_sd["Date"] if not f_sd.empty else pd.Series(dtype=str)
+        ])
+        sel_detail_date = st.selectbox("Inspect Date",
+                                       get_sorted_dates(combined_period_dates, [f"Entire Period ({sel_month})"]),
+                                       label_visibility="collapsed")
 
     if sel_detail_date.startswith("Entire Period"):
         t_d, t_h, t_sd = f_d, f_h, f_sd
@@ -1309,7 +1343,8 @@ with tab_grades:
         with f_col1:
             chosen_grade = st.selectbox("Filter by Billet Grade", ["All Grades"] + sorted(heats_all["Grade_Category"].unique().tolist()))
         with f_col2:
-            chosen_date = st.selectbox("Filter by Date", ["All Dates"] + sorted(heats_all["Date"].astype(str).unique().tolist(), reverse=True))
+            heats_all["Date"] = heats_all["Date"].apply(normalize_date_str)
+            chosen_date = st.selectbox("Filter by Date", get_sorted_dates(heats_all["Date"], ["All Dates"]))
 
         filtered_heats = heats_all.copy()
         if chosen_grade != "All Grades":
@@ -1446,11 +1481,10 @@ with tab_scrap:
 
             st.divider()
             st.markdown("### 📅 Inspect Scrap Received by Date")
-            avail_dates = ["All Dates"] + sorted(
-                sd_df["Date"].unique().tolist(),
-                key=lambda x: pd.to_datetime(x, dayfirst=True, errors="coerce"),
-                reverse=True
-            )
+            sd_df["Date"] = sd_df["Date"].apply(normalize_date_str)
+            sv_df["Date"] = sv_df["Date"].apply(normalize_date_str)
+            avail_dates = get_sorted_dates(sd_df["Date"], ["All Dates"])
+
             sel_scrap_date = st.selectbox("Select Date", avail_dates, key="scrap_date_filter")
 
             if sel_scrap_date != "All Dates":
