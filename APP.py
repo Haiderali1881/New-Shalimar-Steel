@@ -697,7 +697,6 @@ def push_all_to_gsheets():
             ws.update([df_up.columns.values.tolist()] + df_up.values.tolist())
     return True
 
-classify_store_priority
 def normalize_date_str(val):
     dt = pd.to_datetime(str(val).strip(), dayfirst=True, format="mixed", errors="coerce")
     return dt.strftime("%d-%m-%Y") if pd.notna(dt) else str(val).strip()
