@@ -1367,33 +1367,98 @@ with tab_grades:
     else:
         st.info("No heat history saved yet. Process reports to categorize billets by grade (A36, H.T, 1040, etc.).")
 
-# TAB 5: MULTI-DAY ALLOY & STOCK LEDGER
+## TAB 5: ALLOY & RAW MATERIAL STOCK LEDGER
 with tab_stock:
-    st.subheader("📦 Alloy & Raw Material Stock Ledger")
-    with st.form("add_stock_form"):
-        c1, c2, c3, c4 = st.columns(4)
-        s_date = c1.text_input("Date (DD-MM-YYYY)")
-        s_item = c2.selectbox("Material", ["Si-Mn", "Mill Scale", "Ferro Silicon", "Other"])
-        s_added = c3.number_input("Stock Received (+ kg)", min_value=0.0, step=100.0)
-        s_note = c4.text_input("Supplier / Note")
-        if st.form_submit_button("➕ Record Stock Arrival"):
-            entry = pd.DataFrame([{"Date": normalize_date_str(s_date), "Material": s_item, "Added_kg": s_added, "Note": s_note}])
-            if os.path.exists(STOCK_LEDGER_FILE):
-                old = pd.read_csv(STOCK_LEDGER_FILE)
-                entry = pd.concat([old, entry], ignore_index=True)
-            entry.to_csv(STOCK_LEDGER_FILE, index=False)
-            st.success("Stock arrival recorded!")
+    st.subheader("🪨 Si-Mn & Mill Scale Stock Ledger")
 
-    if os.path.exists(DAILY_HISTORY_FILE):
-        d_hist = pd.read_csv(DAILY_HISTORY_FILE)
-        st.markdown("**Daily Si-Mn Balance Log**")
-        st.dataframe(d_hist[["Date", "Opening_SiMn", "SiMn_Consumed_kg", "Closing_SiMn", "MillScale_Consumed_kg"]], use_container_width=True)
+    d_stk = pd.read_csv(DAILY_HISTORY_FILE) if os.path.exists(DAILY_HISTORY_FILE) else pd.DataFrame()
+    h_stk = pd.read_csv(HEATS_HISTORY_FILE) if os.path.exists(HEATS_HISTORY_FILE) else pd.DataFrame()
+    s_stk = pd.read_csv(STOCK_LEDGER_FILE) if os.path.exists(STOCK_LEDGER_FILE) else pd.DataFrame(columns=["Date", "Material", "Added_kg", "Note"])
 
-    if os.path.exists(STOCK_LEDGER_FILE):
-        st.markdown("**Recorded Stock Arrivals**")
-        st.dataframe(pd.read_csv(STOCK_LEDGER_FILE), use_container_width=True)
+    # Clean & remove Ferro Silicon / empty placeholder rows
+    if not s_stk.empty:
+        s_stk = s_stk[
+            (s_stk["Material"].astype(str).str.strip().isin(["Si-Mn", "Mill Scale"]))
+            & (pd.to_numeric(s_stk["Added_kg"], errors="coerce").fillna(0) > 0)
+        ].copy()
+        if not s_stk.empty:
+            s_stk["Date"] = s_stk["Date"].apply(normalize_date_str)
+            s_stk.to_csv(STOCK_LEDGER_FILE, index=False)
 
-# TAB 6: BILINGUAL DAILY SCRAP IN REPORT & LEDGER (SINGLE-DATE FILTER + CLEAN NUMBERS)
+    # Top KPI Summary Cards
+    if not d_stk.empty:
+        d_stk["Date"] = d_stk["Date"].apply(normalize_date_str)
+        d_stk["_dt"] = pd.to_datetime(d_stk["Date"], format="%d-%m-%Y", errors="coerce")
+        d_stk = d_stk.sort_values("_dt", ascending=False).reset_index(drop=True)
+
+        latest_simn = float(d_stk["Closing_SiMn"].iloc[0]) if "Closing_SiMn" in d_stk.columns else 0.0
+        tot_simn_cons = float(d_stk["SiMn_Consumed_kg"].sum()) if "SiMn_Consumed_kg" in d_stk.columns else 0.0
+        tot_mill_cons = float(d_stk["MillScale_Consumed_kg"].sum()) if "MillScale_Consumed_kg" in d_stk.columns else 0.0
+        tot_tons_stk = float(h_stk["Calc_Heat_Weight"].sum()) if (not h_stk.empty and "Calc_Heat_Weight" in h_stk.columns) else 0.0
+        avg_simn_ton = (tot_simn_cons / tot_tons_stk) if tot_tons_stk > 0 else 0.0
+
+        sk1, sk2, sk3, sk4 = st.columns(4)
+        sk1.metric("Latest Closing Si-Mn", f"{latest_simn:,.0f} kg")
+        sk2.metric("Total Si-Mn Consumed", f"{tot_simn_cons:,.0f} kg")
+        sk3.metric("Avg Si-Mn / Ton", f"{avg_simn_ton:.2f} kg/T")
+        sk4.metric("Total Mill Scale Consumed", f"{tot_mill_cons:,.0f} kg")
+        st.divider()
+
+    # Record New Stock Arrival (Calendar Picker + Only Si-Mn & Mill Scale)
+    with st.container(border=True):
+        st.markdown("**➕ Record Stock Arrival**")
+        c_s1, c_s2, c_s3, c_s4 = st.columns([1.2, 1.2, 1.2, 2])
+        with c_s1:
+            stk_date_obj = st.date_input("Arrival Date", format="DD/MM/YYYY", key="stk_date_picker")
+        with c_s2:
+            stk_mat = st.selectbox("Material", ["Si-Mn", "Mill Scale"], key="stk_mat_sel")
+        with c_s3:
+            stk_qty = st.number_input("Stock Received (+ kg)", min_value=0.0, step=100.0, key="stk_qty_in")
+        with c_s4:
+            stk_note = st.text_input("Supplier / Vehicle / Gate Pass", placeholder="e.g. Hamza Alloys - GP #412", key="stk_note_in")
+
+        if st.button("📥 Save Stock Arrival", type="primary"):
+            if stk_qty > 0:
+                new_row = pd.DataFrame([{
+                    "Date": stk_date_obj.strftime("%d-%m-%Y"),
+                    "Material": stk_mat,
+                    "Added_kg": float(stk_qty),
+                    "Note": stk_note.strip() or "-"
+                }])
+                s_stk = pd.concat([s_stk, new_row], ignore_index=True)
+                s_stk.to_csv(STOCK_LEDGER_FILE, index=False)
+                push_all_to_gsheets()
+                st.toast(f"Added {stk_qty:,.0f} kg of {stk_mat}!", icon="✅")
+                st.rerun()
+            else:
+                st.warning("Enter a quantity greater than 0 kg.")
+
+    st.markdown("")
+    st.markdown("### Daily Si-Mn & Mill Scale Balance Log")
+    if not d_stk.empty:
+        bal_cols = [c for c in ["Date", "Opening_SiMn", "SiMn_Consumed_kg", "Closing_SiMn", "MillScale_Consumed_kg"] if c in d_stk.columns]
+        st.dataframe(d_stk[bal_cols], use_container_width=True, hide_index=True)
+    else:
+        st.info("No daily lab reports saved yet.")
+
+    st.markdown("### Recorded Stock Arrivals")
+    if not s_stk.empty:
+        s_stk["_dt"] = pd.to_datetime(s_stk["Date"], format="%d-%m-%Y", errors="coerce")
+        s_stk = s_stk.sort_values("_dt", ascending=False).drop(columns=["_dt"]).reset_index(drop=True)
+        st.dataframe(s_stk, use_container_width=True, hide_index=True)
+
+        with st.expander("🗑️ Delete an Arrival Entry"):
+            del_opts = [f"{i}: {r['Date']} — {r['Material']} (+{r['Added_kg']:,.0f} kg) [{r['Note']}]" for i, r in s_stk.iterrows()]
+            sel_del = st.selectbox("Select entry to remove", del_opts, key="del_stk_sel")
+            if st.button("Delete Selected Entry"):
+                del_idx = int(sel_del.split(":")[0])
+                s_stk = s_stk.drop(index=del_idx).reset_index(drop=True)
+                s_stk.to_csv(STOCK_LEDGER_FILE, index=False)
+                push_all_to_gsheets()
+                st.rerun()
+    else:
+        st.info("No stock arrivals recorded yet. Use the form above when a Si-Mn or Mill Scale truck arrives.")
+
 with tab_scrap:
     st.subheader("🏗️ Daily Scrap In Report & Yard Balance Ledger (Urdu + English)")
 
