@@ -1500,21 +1500,19 @@ with tab_grades:
             detail = " | ".join(issues) if issues else "Within Target Spec"
             return pd.Series([matched_name, status, detail, round(excess_simn_kg, 1)])
 
+
         if not chem_df.empty:
-            chem_df[["Matched_Spec", "Spec_Status", "Deviation_Details", "Excess_SiMn_kg"]] = chem_df.apply(audit_heat_chemistry, axis=1)
-            simn_rate_now = float(st.session_state.get("simn_rate", 310.0))
-            chem_df["Excess_Alloy_Cost_Rs"] = (chem_df["Excess_SiMn_kg"] * simn_rate_now).round(0)
+            chem_df[["Matched_Spec", "Spec_Status", "Deviation_Details", "Excess_SiMn_kg"]] = chem_df.apply(
+                audit_heat_chemistry, axis=1)
 
             tot_aud = len(chem_df)
             off_cnt = int((chem_df["Spec_Status"] == "⚠️ Off-Grade").sum())
             pass_pct = ((tot_aud - off_cnt) / tot_aud * 100.0) if tot_aud > 0 else 100.0
-            tot_excess_rs = float(chem_df["Excess_Alloy_Cost_Rs"].sum())
 
-            ck1, ck2, ck3, ck4 = st.columns(4)
+            ck1, ck2, ck3 = st.columns(3)
             ck1.metric("Heats Audited", f"{tot_aud}")
             ck2.metric("In-Spec Pass Rate", f"{pass_pct:.1f}%")
             ck3.metric("Off-Grade Alerts", f"{off_cnt}")
-            ck4.metric("Est. Mn Over-Dose Cost", f"Rs {tot_excess_rs:,.0f}")
 
             view_mode = st.radio(
                 "Filter Chemistry Audit",
@@ -1522,10 +1520,13 @@ with tab_grades:
                 horizontal=True,
                 key="chem_alert_filter"
             )
-            disp_chem = chem_df[chem_df["Spec_Status"] == "⚠️ Off-Grade"] if view_mode == "⚠️ Off-Grade Alerts Only" else chem_df
-            chem_cols = [c for c in ["Date", "sr_no", "grade", "Matched_Spec", "Spec_Status", "Deviation_Details", "c_pct", "si_pct", "mn_pct", "s_pct", "p_pct", "Excess_SiMn_kg", "Excess_Alloy_Cost_Rs"] if c in disp_chem.columns]
+            disp_chem = chem_df[
+                chem_df["Spec_Status"] == "⚠️ Off-Grade"] if view_mode == "⚠️ Off-Grade Alerts Only" else chem_df
+            chem_cols = [c for c in
+                         ["Date", "sr_no", "grade", "Matched_Spec", "Spec_Status", "Deviation_Details", "c_pct",
+                          "si_pct", "mn_pct", "s_pct", "p_pct"] if c in disp_chem.columns]
             st.dataframe(disp_chem[chem_cols], use_container_width=True, hide_index=True)
-        else:
+
             st.info("No spectro chemistry values (c_pct, si_pct, mn_pct, s_pct, p_pct) found in saved heats yet.")
 
 ## TAB 5: ALLOY & RAW MATERIAL STOCK LEDGER
