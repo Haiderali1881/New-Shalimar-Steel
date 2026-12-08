@@ -519,7 +519,6 @@ def save_commercial_records(c_rep: MasterCommercialReport, dispatch_df: pd.DataF
             old_d = old_d[old_d["Date"] != clean_date]
             d_copy = pd.concat([old_d, d_copy], ignore_index=True)
         d_copy.to_csv(BILLET_DISPATCH_FILE, index=False)
-        pd.DataFrame(disp_rows).to_csv(BILLET_DISPATCH_FILE, index=False)
         push_all_to_gsheets()
 
 def save_store_records(rep_date: str, dept_df: pd.DataFrame, items_df: pd.DataFrame):
@@ -533,7 +532,7 @@ def save_store_records(rep_date: str, dept_df: pd.DataFrame, items_df: pd.DataFr
         i_copy.insert(0, "Date", clean_date)
         i_copy.to_csv(STORE_ITEMS_FILE, index=False)
         pd.DataFrame(sum_rows).to_csv(STORE_SUMMARY_FILE, index=False)
-        push_all_to_gsheets()
+       
 
 def load_uploaded_as_image(uploaded_file) -> Image.Image:
     if uploaded_file.name.lower().endswith(".pdf"):
@@ -698,6 +697,7 @@ def push_all_to_gsheets():
             ws.update([df_up.columns.values.tolist()] + df_up.values.tolist())
     return True
 
+classify_store_priority
 def normalize_date_str(val):
     dt = pd.to_datetime(str(val).strip(), dayfirst=True, format="mixed", errors="coerce")
     return dt.strftime("%d-%m-%Y") if pd.notna(dt) else str(val).strip()
@@ -896,6 +896,31 @@ with tab_home:
             else:
                 st.caption("LATEST SCRAP ARRIVAL")
                 st.write("No scrap reports saved yet.")
+    def classify_store_priority(item_name: str):
+        name = str(item_name).lower()
+        p1_keys = [
+            "silica", "ramming", "refractory", "brick", "mortar", "castable",
+            "nozzle", "stopper", "tundish", "ladle", "crucible", "mould", "mold",
+            "coil", "thermocouple", "lance", "oxygen", "lpg", "graphite", "electrode paste",
+            "ceramic", "asbestos", "sleeve", "well block"
+        ]
+        p2_keys = [
+            "bearing", "seal", "hydraulic", "hose", "pipe", "nipple", "socket", "elbow",
+            "valve", "motor", "contactor", "breaker", "relay", "fuse", "cable", "wire",
+            "gear", "chain", "belt", "pulley", "coupling", "pump", "sensor", "switch"
+        ]
+        p3_keys = [
+            "welding", "rod", "solder", "flux", "grinding", "cutting", "wheel", "disc",
+            "drill", "tap", "bolt", "nut", "washer", "grease", "oil", "lubricant",
+            "safety", "goggle", "shoe", "glove", "helmet", "mask"
+        ]
+        if any(k in name for k in p1_keys):
+            return 1, "🔴 P1 - Furnace & CCM"
+        if any(k in name for k in p2_keys):
+            return 2, "🟠 P2 - Mech & Elec"
+        if any(k in name for k in p3_keys):
+            return 3, "🟡 P3 - Consumables & PPE"
+        return 4, "⚪ P4 - General & Facility"
 
     with p3:
         with st.container(border=True):
@@ -903,15 +928,25 @@ with tab_home:
             if os.path.exists(STORE_ITEMS_FILE):
                 _si = pd.read_csv(STORE_ITEMS_FILE)
                 if "closing_qty" in _si.columns:
+                    _si["closing_qty"] = pd.to_numeric(_si["closing_qty"], errors="coerce").fillna(0)
                     if "consumed_qty" in _si.columns:
+                        _si["consumed_qty"] = pd.to_numeric(_si["consumed_qty"], errors="coerce").fillna(0)
                         low_active = _si[(_si["closing_qty"] <= 5) & (_si["consumed_qty"] > 0)].copy()
                     else:
                         low_active = _si[_si["closing_qty"] <= 5].copy()
             if not low_active.empty:
-                st.caption(f"STORE REORDER PRIORITY  •  {len(low_active)} ACTIVE ITEMS LOW")
+                prio_parsed = low_active["item_english"].apply(classify_store_priority)
+                low_active["Priority_Rank"] = prio_parsed.apply(lambda x: x[0])
+                low_active["Priority"] = prio_parsed.apply(lambda x: x[1])
+                sort_cols = ["Priority_Rank", "closing_qty"] + (["consumed_qty"] if "consumed_qty" in low_active.columns else [])
+                sort_asc = [True, True] + ([False] if "consumed_qty" in low_active.columns else [])
+                low_active = low_active.sort_values(by=sort_cols, ascending=sort_asc).reset_index(drop=True)
+
+                p1_cnt = int((low_active["Priority_Rank"] == 1).sum())
+                st.caption(f"STORE REORDER PRIORITY • {len(low_active)} LOW ({p1_cnt} CRITICAL)")
                 top_3 = ", ".join(f"{r['item_english']} ({r['closing_qty']:g})" for _, r in low_active.head(3).iterrows())
                 st.markdown(f"### {len(low_active)} Items Need Order")
-                st.write(f"Priority: **{top_3}**")
+                st.write(f"**Top Priority:** {top_3}")
             else:
                 st.caption("STORE INVENTORY STATUS")
                 st.markdown("### Stock Healthy")
@@ -919,8 +954,15 @@ with tab_home:
 
     if not low_active.empty:
         with st.expander(f"View All {len(low_active)} Active Low-Stock Store Items Recommended for Reorder", expanded=False):
-            show_cols = [c for c in ["item_english", "item_urdu", "closing_qty", "consumed_qty", "rate"] if c in low_active.columns]
-            st.dataframe(low_active[show_cols], use_container_width=True, hide_index=True)
+            sel_prio_cat = st.radio(
+                "Filter by Production Priority",
+                ["All Low-Stock", "🔴 P1 - Furnace & CCM", "🟠 P2 - Mech & Elec", "🟡 P3 - Consumables & PPE", "⚪ P4 - General & Facility"],
+                horizontal=True,
+                key="home_store_prio_filter"
+            )
+            disp_low = low_stock = low_active if sel_prio_cat == "All Low-Stock" else low_active[low_active["Priority"] == sel_prio_cat]
+            show_cols = [c for c in ["Priority", "item_english", "item_urdu", "closing_qty", "consumed_qty", "rate"] if c in disp_low.columns]
+            st.dataframe(disp_low[show_cols], use_container_width=True, hide_index=True)
 
     # ROW 2: Consolidated Executive KPI Strip inside Clean Containers
     st.markdown("")
