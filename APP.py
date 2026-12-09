@@ -1188,6 +1188,45 @@ with tab_home:
             st.dataframe(ops_log, use_container_width=True, hide_index=True)
 
     st.divider()
+    st.markdown("### 🚚 Latest Billet Dispatch")
+    if os.path.exists(BILLET_DISPATCH_FILE):
+        disp_home_df = pd.read_csv(BILLET_DISPATCH_FILE)
+        if not disp_home_df.empty and "Date" in disp_home_df.columns:
+            disp_home_df["Date"] = disp_home_df["Date"].apply(normalize_date_str)
+            disp_home_df["_dt"] = pd.to_datetime(disp_home_df["Date"], format="%d-%m-%Y", errors="coerce")
+            latest_disp_dt = disp_home_df["_dt"].max()
+            latest_disp_rows = disp_home_df[disp_home_df["_dt"] == latest_disp_dt].copy()
+            latest_disp_date_str = str(latest_disp_rows["Date"].iloc[0])
+
+            tot_disp_kg = float(pd.to_numeric(latest_disp_rows.get("weight_kg", 0), errors="coerce").fillna(0).sum())
+            tot_disp_pcs = int(pd.to_numeric(latest_disp_rows.get("pcs", 0), errors="coerce").fillna(0).sum())
+
+            yard_billet_str = "—"
+            if os.path.exists(COMMERCIAL_DAILY_FILE):
+                cm_home_df = pd.read_csv(COMMERCIAL_DAILY_FILE)
+                if not cm_home_df.empty and "Billet_Closing_kg" in cm_home_df.columns:
+                    cm_home_df["Date"] = cm_home_df["Date"].apply(normalize_date_str)
+                    cm_home_df["_dt"] = pd.to_datetime(cm_home_df["Date"], format="%d-%m-%Y", errors="coerce")
+                    cm_home_df = cm_home_df.sort_values("_dt", ascending=False)
+                    last_yard_kg = float(pd.to_numeric(cm_home_df["Billet_Closing_kg"].iloc[0], errors="coerce") or 0)
+                    if last_yard_kg > 0:
+                        yard_billet_str = f"{last_yard_kg:,.0f} kg"
+
+            dc1, dc2, dc3, dc4 = st.columns(4)
+            dc1.metric("Latest Dispatch Date", latest_disp_date_str)
+            dc2.metric("Dispatched Weight", f"{tot_disp_kg:,.0f} kg ({tot_disp_kg/1000:.2f} T)")
+            dc3.metric("Total Pieces", f"{tot_disp_pcs:,} PCS")
+            dc4.metric("Closing Billet Stock", yard_billet_str)
+
+            disp_show_cols = [c for c in ["Date", "party_name", "vehicle_no", "gate_pass", "billet_grade", "billet_size", "billet_details", "pcs", "weight_kg"] if c in latest_disp_rows.columns]
+            st.dataframe(latest_disp_rows[disp_show_cols], use_container_width=True, hide_index=True)
+        else:
+            st.info("No billet dispatches recorded yet.")
+    else:
+        st.info("No billet dispatches recorded yet.")
+
+    st.divider()
+
     master_xl = io.BytesIO()
     with pd.ExcelWriter(master_xl, engine="openpyxl") as writer:
         compiled_inventory.to_excel(writer, index=False, sheet_name="Compiled Summary")
