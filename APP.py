@@ -1068,12 +1068,94 @@ with tab_home:
         with log_hdr1:
             st.markdown("### 📋 Daily Consolidated Operations Log")
 
+        PLANT_GRADE_SPECS = {
+            "A36": {"C": (0.18, 0.22), "Si": (0.25, 0.35), "Mn": (0.65, 0.75), "S": 0.045, "P": 0.040},
+            "Grade 40": {"C": (0.24, 0.28), "Si": (0.25, 0.35), "Mn": (0.70, 0.80), "S": 0.035, "P": 0.035},
+            "Grade 60": {"C": (0.28, 0.32), "Si": (0.25, 0.35), "Mn": (1.20, 1.40), "S": 0.035, "P": 0.035},
+            "High Tensile": {"C": (0.18, 0.22), "Si": (0.30, 0.35), "Mn": (1.20, 1.40), "S": 0.035, "P": 0.035},
+            "1030": {"C": (0.28, 0.34), "Si": (0.25, 0.35), "Mn": (0.65, 0.90), "S": 0.045, "P": 0.040},
+            "1045": {"C": (0.43, 0.48), "Si": (0.25, 0.35), "Mn": (0.65, 0.90), "S": 0.045, "P": 0.040},
+            "Angles": {"C": (0.20, 0.28), "Si": (0.25, 0.35), "Mn": (0.65, 0.80), "S": 0.045, "P": 0.040},
+            "Section": {"C": (0.28, 0.34), "Si": (0.25, 0.35), "Mn": (0.65, 0.90), "S": 0.045, "P": 0.040},
+            "TR": {"C": (0.00, 0.40), "Si": (0.25, 0.35), "Mn": (0.65, 0.90), "S": 0.045, "P": 0.040},
+            "Rod": {"C": (0.20, 0.40), "Si": (0.25, 0.35), "Mn": (0.65, 0.90), "S": 0.045, "P": 0.040},
+        }
+
+
+        def check_single_heat_spec(row):
+            g = str(row.get("grade") or row.get("Grade_Category") or "A36").strip().upper()
+            if "1045" in g:
+                spec = PLANT_GRADE_SPECS["1045"]
+            elif "1030" in g:
+                spec = PLANT_GRADE_SPECS["1030"]
+            elif "HIGH" in g or "HT" in g or "TENSILE" in g:
+                spec = PLANT_GRADE_SPECS["High Tensile"]
+            elif "60" in g:
+                spec = PLANT_GRADE_SPECS["Grade 60"]
+            elif "40" in g:
+                spec = PLANT_GRADE_SPECS["Grade 40"]
+            elif "ANGLE" in g:
+                spec = PLANT_GRADE_SPECS["Angles"]
+            elif "SECTION" in g or "GIRDER" in g:
+                spec = PLANT_GRADE_SPECS["Section"]
+            elif g == "TR" or "TR " in g or " TR" in g:
+                spec = PLANT_GRADE_SPECS["TR"]
+            elif "ROD" in g:
+                spec = PLANT_GRADE_SPECS["Rod"]
+            else:
+                spec = PLANT_GRADE_SPECS["A36"]
+
+            c_val = float(pd.to_numeric(row.get("c_pct", 0), errors="coerce") or 0)
+            si_val = float(pd.to_numeric(row.get("si_pct", 0), errors="coerce") or 0)
+            mn_val = float(pd.to_numeric(row.get("mn_pct", 0), errors="coerce") or 0)
+            s_val = float(pd.to_numeric(row.get("s_pct", 0), errors="coerce") or 0)
+            p_val = float(pd.to_numeric(row.get("p_pct", 0), errors="coerce") or 0)
+
+            if c_val == 0 and mn_val == 0:
+                return pd.Series(["— No Spectro", "No lab chemistry values"])
+
+            issues = []
+            if c_val > 0 and (c_val < spec["C"][0] or c_val > spec["C"][1]):
+                issues.append(f"C {c_val:.3f} ({spec['C'][0]:.2f}-{spec['C'][1]:.2f})")
+            if si_val > 0 and (si_val < spec["Si"][0] or si_val > spec["Si"][1]):
+                issues.append(f"Si {si_val:.3f} ({spec['Si'][0]:.2f}-{spec['Si'][1]:.2f})")
+            if mn_val > 0 and (mn_val < spec["Mn"][0] or mn_val > spec["Mn"][1]):
+                issues.append(f"Mn {mn_val:.3f} ({spec['Mn'][0]:.2f}-{spec['Mn'][1]:.2f})")
+            if s_val > spec["S"]:
+                issues.append(f"S {s_val:.3f} > {spec['S']:.3f}")
+            if p_val > spec["P"]:
+                issues.append(f"P {p_val:.3f} > {spec['P']:.3f}")
+
+            if issues:
+                return pd.Series(["⚠️ Off-Grade", " | ".join(issues)])
+            return pd.Series(["✅ In-Spec", "Within Target Spec"])
+
+
         ops_log = f_d[["Date", "Heats", "Production_Tons", "Units_Per_Ton", "SiMn_Consumed_kg", "Closing_SiMn"]].copy()
-        if not f_h.empty and "grade" in f_h.columns:
-            f_h_tmp = f_h.copy()
-            f_h_tmp["Grade_Category"] = f_h_tmp["grade"].apply(normalize_grade)
-            grades_by_day = f_h_tmp.groupby("Date")["Grade_Category"].apply(lambda s: ", ".join(sorted(s.unique()))).reset_index(name="Grades_Produced")
+        f_h_checked = f_h.copy()
+        if not f_h_checked.empty and "grade" in f_h_checked.columns:
+            f_h_checked["Grade_Category"] = f_h_checked["grade"].apply(normalize_grade)
+            f_h_checked[["Spec_Status", "Deviation_Details"]] = f_h_checked.apply(check_single_heat_spec, axis=1)
+
+            grades_by_day = f_h_checked.groupby("Date")["Grade_Category"].apply(
+                lambda s: ", ".join(sorted(s.unique()))).reset_index(name="Grades_Produced")
             ops_log = ops_log.merge(grades_by_day, on="Date", how="left")
+
+
+            def summarize_day_chem(g):
+                off_n = int((g["Spec_Status"] == "⚠️ Off-Grade").sum())
+                in_n = int((g["Spec_Status"] == "✅ In-Spec").sum())
+                tot_n = len(g)
+                if off_n > 0:
+                    return f"⚠️ {off_n}/{tot_n} Off-Grade"
+                if in_n > 0:
+                    return f"✅ {in_n}/{tot_n} In-Spec"
+                return "— No Spectro"
+
+
+            chem_by_day = f_h_checked.groupby("Date").apply(summarize_day_chem).reset_index(name="Chemistry_Status")
+            ops_log = ops_log.merge(chem_by_day, on="Date", how="left")
+
         if not f_sd.empty:
             ops_log = ops_log.merge(f_sd[["Date", "Total_Scrap_In_kg"]], on="Date", how="left")
             ops_log["Total_Scrap_In_kg"] = ops_log["Total_Scrap_In_kg"].fillna(0)
@@ -1081,19 +1163,26 @@ with tab_home:
 
         log_dates = ops_log["Date"].astype(str).tolist()
         with log_hdr2:
-            sel_log_date = st.selectbox("📅 Log Date", log_dates + ["All Dates"], index=0, key="ops_log_date_nav")
+            sel_log_date = st.selectbox("Log Date", log_dates + ["All Dates"], index=0, key="ops_log_date_nav")
 
         if sel_log_date != "All Dates":
-            st.dataframe(ops_log[ops_log["Date"].astype(str) == sel_log_date], use_container_width=True, hide_index=True)
-            if not f_h.empty:
-                day_heats_view = f_h[f_h["Date"].astype(str) == sel_log_date].drop(columns=["Parsed_Date", "Month", "lining_no"], errors="ignore")
+            st.dataframe(ops_log[ops_log["Date"].astype(str) == sel_log_date], use_container_width=True,
+                         hide_index=True)
+            if not f_h_checked.empty:
+                day_heats_view = f_h_checked[f_h_checked["Date"].astype(str) == sel_log_date].drop(
+                    columns=["Parsed_Date", "Month", "lining_no", "Grade_Category"], errors="ignore")
                 if not day_heats_view.empty:
+                    cols_front = [c for c in ["Date", "sr_no", "grade", "Spec_Status", "Deviation_Details"] if
+                                  c in day_heats_view.columns]
+                    other_cols = [c for c in day_heats_view.columns if c not in cols_front]
+                    day_heats_view = day_heats_view[cols_front + other_cols]
                     with st.expander(f"🔥 Heats Melted on {sel_log_date} ({len(day_heats_view)} Heats)", expanded=False):
                         st.dataframe(day_heats_view, use_container_width=True, hide_index=True)
             if not sv_df.empty:
                 day_scrap_view = sv_df[sv_df["Date"].astype(str) == sel_log_date]
                 if not day_scrap_view.empty:
-                    with st.expander(f"🏗️ Scrap Vehicles Arrived on {sel_log_date} ({len(day_scrap_view)} Vehicles)", expanded=False):
+                    with st.expander(f"🚛 Scrap Vehicles Arrived on {sel_log_date} ({len(day_scrap_view)} Vehicles)",
+                                     expanded=False):
                         st.dataframe(day_scrap_view, use_container_width=True, hide_index=True)
         else:
             st.dataframe(ops_log, use_container_width=True, hide_index=True)
