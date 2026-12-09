@@ -395,8 +395,6 @@ def save_all_records(data: DailyLabReport, df: pd.DataFrame):
     furnace_per_ton = (total_units / total_prod) if total_prod else 0
     simn_per_ton = (total_simn / total_prod) if total_prod else 0
     wapda_total = data.wapda_off - data.wapda_on
-    pd.DataFrame(stock_rows).to_csv(STOCK_LEDGER_FILE, index=False)
-    push_all_to_gsheets()
 
     daily_rec = pd.DataFrame([{
         "Date": clean_date,
@@ -431,12 +429,11 @@ def save_all_records(data: DailyLabReport, df: pd.DataFrame):
     else:
         h_hist = heats_copy
     h_hist.to_csv(HEATS_HISTORY_FILE, index=False)
+    push_all_to_gsheets()
 
 def save_scrap_records(s_report: DailyScrapReport, v_df: pd.DataFrame):
     clean_date = normalize_date_str(s_report.report_date)
     total_in = float(v_df["weight_kg"].sum())
-    pd.DataFrame(stock_rows).to_csv(STOCK_LEDGER_FILE, index=False)
-    push_all_to_gsheets()
 
     prod_kg = s_report.production_kg
     if prod_kg == 0 and os.path.exists(DAILY_HISTORY_FILE):
