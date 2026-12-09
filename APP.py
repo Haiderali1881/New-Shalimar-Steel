@@ -784,7 +784,7 @@ tab_home, tab_exec, tab_single, tab_bulk, tab_grades, tab_stock, tab_scrap, tab_
     "🏷️ Grade Analytics", "🪨 Alloy Stock", "🏗️ Scrap Ledger", "📊 Commercial & Dispatch", "🧰 Store Inventory"
 ])
 with tab_exec:
-    st.subheader("📋 Executive Plant Summary & Performance Comparison")
+    st.subheader("📋 Executive Plant Summary")
 
     ex_d = pd.read_csv(DAILY_HISTORY_FILE) if os.path.exists(DAILY_HISTORY_FILE) else pd.DataFrame()
     ex_h = pd.read_csv(HEATS_HISTORY_FILE) if os.path.exists(HEATS_HISTORY_FILE) else pd.DataFrame()
@@ -848,7 +848,9 @@ with tab_exec:
             ex_h["In_Spec"] = ex_h.apply(is_heat_inspec, axis=1)
 
         def calc_period_kpis(d_sub, h_sub):
+            days_cnt = int(d_sub["Date"].nunique()) if not d_sub.empty else 0
             tons = float(d_sub["Production_Tons"].sum()) if not d_sub.empty else 0.0
+            tons_per_day = (tons / days_cnt) if days_cnt > 0 else 0.0
             units = float(d_sub["Furnace_Total_Units"].sum()) if not d_sub.empty else 0.0
             simn = float(d_sub["SiMn_Consumed_kg"].sum()) if not d_sub.empty else 0.0
             heats_cnt = int(d_sub["Heats"].sum()) if not d_sub.empty else 0
@@ -860,58 +862,85 @@ with tab_exec:
                 valid_h = h_sub[h_sub["In_Spec"].notna()]
                 if not valid_h.empty:
                     pass_rate = float((valid_h["In_Spec"] == True).mean() * 100.0)
-            return {"tons": tons, "heats": heats_cnt, "kwh_ton": kwh_ton, "simn_ton": simn_ton, "pass_rate": pass_rate}
+            return {
+                "days": days_cnt, "tons": tons, "tons_per_day": tons_per_day,
+                "heats": heats_cnt, "kwh_ton": kwh_ton, "simn_ton": simn_ton, "pass_rate": pass_rate
+            }
 
         latest_date = ex_d["Date"].iloc[-1]
         prev_date = ex_d["Date"].iloc[-2] if len(ex_d) >= 2 else None
-
         kpi_today = calc_period_kpis(ex_d[ex_d["Date"] == latest_date], ex_h[ex_h["Date"] == latest_date] if not ex_h.empty else pd.DataFrame())
         kpi_yest = calc_period_kpis(ex_d[ex_d["Date"] == prev_date], ex_h[ex_h["Date"] == prev_date] if not ex_h.empty else pd.DataFrame()) if prev_date else None
-
-        st.markdown(f"### 📅 Daily Comparison: **{latest_date}** vs. **{prev_date or 'N/A'}**")
-        d_c1, d_c2, d_c3, d_c4 = st.columns(4)
-        d_c1.metric(f"Billets Melted ({latest_date})", f"{kpi_today['tons']:.2f} T ({kpi_today['heats']} Heats)", delta=f"{kpi_today['tons'] - kpi_yest['tons']:+.2f} T vs {prev_date}" if kpi_yest else None)
-        d_c2.metric("Specific Power (kWh/Ton)", f"{kpi_today['kwh_ton']:.1f} kWh/T", delta=f"{kpi_today['kwh_ton'] - kpi_yest['kwh_ton']:+.1f} kWh/T" if kpi_yest else None, delta_color="inverse")
-        d_c3.metric("Average Si-Mn (kg/Ton)", f"{kpi_today['simn_ton']:.2f} kg/T", delta=f"{kpi_today['simn_ton'] - kpi_yest['simn_ton']:+.2f} kg/T" if kpi_yest else None, delta_color="inverse")
-        d_c4.metric("Chemistry In-Spec Pass Rate", f"{kpi_today['pass_rate']:.1f}%", delta=f"{kpi_today['pass_rate'] - kpi_yest['pass_rate']:+.1f}%" if kpi_yest else None)
-
-        st.divider()
 
         unique_yms = list(dict.fromkeys(ex_d["YM"].tolist()))
         curr_ym = unique_yms[-1]
         prev_ym = unique_yms[-2] if len(unique_yms) >= 2 else None
         curr_m_label = ex_d[ex_d["YM"] == curr_ym]["Month_Label"].iloc[-1]
         prev_m_label = ex_d[ex_d["YM"] == prev_ym]["Month_Label"].iloc[-1] if prev_ym else "N/A"
-
         kpi_curr_m = calc_period_kpis(ex_d[ex_d["YM"] == curr_ym], ex_h[ex_h["YM"] == curr_ym] if not ex_h.empty else pd.DataFrame())
         kpi_prev_m = calc_period_kpis(ex_d[ex_d["YM"] == prev_ym], ex_h[ex_h["YM"] == prev_ym] if not ex_h.empty else pd.DataFrame()) if prev_ym else None
 
-        st.markdown(f"### 🗓️ Monthly Comparison: **{curr_m_label}** vs. **{prev_m_label}**")
-        m_c1, m_c2, m_c3, m_c4 = st.columns(4)
-        m_c1.metric(f"Monthly Output ({curr_m_label})", f"{kpi_curr_m['tons']:,.1f} T ({kpi_curr_m['heats']} Heats)", delta=f"{kpi_curr_m['tons'] - kpi_prev_m['tons']:+,.1f} T vs {prev_m_label}" if kpi_prev_m else None)
-        m_c2.metric("Monthly Power (kWh/Ton)", f"{kpi_curr_m['kwh_ton']:.1f} kWh/T", delta=f"{kpi_curr_m['kwh_ton'] - kpi_prev_m['kwh_ton']:+.1f} kWh/T" if kpi_prev_m else None, delta_color="inverse")
-        m_c3.metric("Monthly Si-Mn (kg/Ton)", f"{kpi_curr_m['simn_ton']:.2f} kg/T", delta=f"{kpi_curr_m['simn_ton'] - kpi_prev_m['simn_ton']:+.2f} kg/T" if kpi_prev_m else None, delta_color="inverse")
-        m_c4.metric("Monthly Chemistry Pass Rate", f"{kpi_curr_m['pass_rate']:.1f}%", delta=f"{kpi_curr_m['pass_rate'] - kpi_prev_m['pass_rate']:+.1f}%" if kpi_prev_m else None)
+        box_day, box_month = st.columns(2)
+        with box_day:
+            with st.container(border=True):
+                st.caption(f"DAILY COMPARISON • {latest_date} VS {prev_date or 'N/A'}")
+                dc1, dc2 = st.columns(2)
+                dc1.metric(
+                    "Billets Melted",
+                    f"{kpi_today['tons']:.2f} T",
+                    delta=f"{kpi_today['tons'] - kpi_yest['tons']:+.2f} T vs prior day" if kpi_yest else None
+                )
+                dc2.metric(
+                    "Specific Power",
+                    f"{kpi_today['kwh_ton']:.1f} kWh/T",
+                    delta=f"{kpi_today['kwh_ton'] - kpi_yest['kwh_ton']:+.1f} kWh/T" if kpi_yest else None,
+                    delta_color="inverse"
+                )
+                dc3, dc4 = st.columns(2)
+                dc3.metric(
+                    "Average Si-Mn",
+                    f"{kpi_today['simn_ton']:.2f} kg/T",
+                    delta=f"{kpi_today['simn_ton'] - kpi_yest['simn_ton']:+.2f} kg/T" if kpi_yest else None,
+                    delta_color="inverse"
+                )
+                dc4.metric(
+                    "Chemistry In-Spec",
+                    f"{kpi_today['pass_rate']:.1f}%",
+                    delta=f"{kpi_today['pass_rate'] - kpi_yest['pass_rate']:+.1f}%" if kpi_yest else None
+                )
 
+        with box_month:
+            with st.container(border=True):
+                st.caption(f"MONTHLY PACE • {curr_m_label.upper()} ({kpi_curr_m['days']}D) VS {prev_m_label.upper()} ({kpi_prev_m['days'] if kpi_prev_m else 0}D)")
+                mc1, mc2 = st.columns(2)
+                mc1.metric(
+                    "Daily Pace (MTD Total)",
+                    f"{kpi_curr_m['tons_per_day']:.1f} T/day",
+                    delta=f"{kpi_curr_m['tons_per_day'] - kpi_prev_m['tons_per_day']:+.1f} T/day ({kpi_curr_m['tons']:,.0f} T MTD)" if kpi_prev_m else f"{kpi_curr_m['tons']:,.0f} T MTD"
+                )
+                mc2.metric(
+                    "Monthly Power",
+                    f"{kpi_curr_m['kwh_ton']:.1f} kWh/T",
+                    delta=f"{kpi_curr_m['kwh_ton'] - kpi_prev_m['kwh_ton']:+.1f} kWh/T" if kpi_prev_m else None,
+                    delta_color="inverse"
+                )
+                mc3, mc4 = st.columns(2)
+                mc3.metric(
+                    "Monthly Si-Mn",
+                    f"{kpi_curr_m['simn_ton']:.2f} kg/T",
+                    delta=f"{kpi_curr_m['simn_ton'] - kpi_prev_m['simn_ton']:+.2f} kg/T" if kpi_prev_m else None,
+                    delta_color="inverse"
+                )
+                mc4.metric(
+                    "Monthly Chemistry In-Spec",
+                    f"{kpi_curr_m['pass_rate']:.1f}%",
+                    delta=f"{kpi_curr_m['pass_rate'] - kpi_prev_m['pass_rate']:+.1f}%" if kpi_prev_m else None
+                )
+
+        st.markdown("")
         comp_rows = [
-            {"Metric": "Billet Tons Melted", f"Latest Day ({latest_date})": f"{kpi_today['tons']:.2f} T", f"Prior Day ({prev_date or '-'})": f"{kpi_yest['tons']:.2f} T" if kpi_yest else "—", f"This Month ({curr_m_label})": f"{kpi_curr_m['tons']:,.1f} T", f"Last Month ({prev_m_label})": f"{kpi_prev_m['tons']:,.1f} T" if kpi_prev_m else "—"},
-            {"Metric": "Specific Power (kWh/Ton)", f"Latest Day ({latest_date})": f"{kpi_today['kwh_ton']:.1f} kWh/T", f"Prior Day ({prev_date or '-'})": f"{kpi_yest['kwh_ton']:.1f} kWh/T" if kpi_yest else "—", f"This Month ({curr_m_label})": f"{kpi_curr_m['kwh_ton']:.1f} kWh/T", f"Last Month ({prev_m_label})": f"{kpi_prev_m['kwh_ton']:.1f} kWh/T" if kpi_prev_m else "—"},
-            {"Metric": "Average Si-Mn (kg/Ton)", f"Latest Day ({latest_date})": f"{kpi_today['simn_ton']:.2f} kg/T", f"Prior Day ({prev_date or '-'})": f"{kpi_yest['simn_ton']:.2f} kg/T" if kpi_yest else "—", f"This Month ({curr_m_label})": f"{kpi_curr_m['simn_ton']:.2f} kg/T", f"Last Month ({prev_m_label})": f"{kpi_prev_m['simn_ton']:.2f} kg/T" if kpi_prev_m else "—"},
-            {"Metric": "Chemistry In-Spec Pass Rate", f"Latest Day ({latest_date})": f"{kpi_today['pass_rate']:.1f}%", f"Prior Day ({prev_date or '-'})": f"{kpi_yest['pass_rate']:.1f}%" if kpi_yest else "—", f"This Month ({curr_m_label})": f"{kpi_curr_m['pass_rate']:.1f}%", f"Last Month ({prev_m_label})": f"{kpi_prev_m['pass_rate']:.1f}%" if kpi_prev_m else "—"},
-        ]
-        st.dataframe(pd.DataFrame(comp_rows), use_container_width=True, hide_index=True)
-
-        st.divider()
-        st.markdown("### 📲 WhatsApp Executive Briefing (Tap Copy Icon at Top-Right)")
-        wa_text = (
-            f"*NEW SHALIMAR STEEL — UNIT # 3 DAILY BRIEFING ({latest_date})*\n"
-            f"• *Billets Produced:* {kpi_today['tons']:.2f} Tons ({kpi_today['heats']} Heats)\n"
-            f"• *Furnace Power:* {kpi_today['kwh_ton']:.1f} kWh/Ton\n"
-            f"• *Si-Mn Consumption:* {kpi_today['simn_ton']:.2f} kg/Ton\n"
-            f"• *Chemistry In-Spec Rate:* {kpi_today['pass_rate']:.1f}%\n"
-            f"• *{curr_m_label} MTD Output:* {kpi_curr_m['tons']:,.1f} Tons ({kpi_curr_m['kwh_ton']:.1f} kWh/T | {kpi_curr_m['pass_rate']:.1f}% In-Spec)"
-        )
-        st.code(wa_text, language="markdown")
+            {"Metric": "Billet Output", f"Latest ({latest_date})": f"{kpi_today['tons']:.2f} T ({kpi_today['heats']} Heats)", f"Prior ({prev_date or '-'})": f"{kpi_yest['tons']:.2f} T ({kpi_yest['heats']} Heats)" if kpi_yest else "—", f"{curr_m_label} (MTD)": f"{kpi_curr_m['tons']:,.1f} T ({kpi_curr_m['tons_per_day']:.1f} T/day)", f"{prev_m_label}": f"{kpi_prev_m['tons']:,.1f} T ({kpi_prev_m['tons_per_day']:.1f} T/day)" if kpi_prev_m else "—"},
+            {"Metric": "Specific Power (kWh/Ton)", f"Latest ({latest_date})": f"{kpi_today['kwh_ton']:.1f} kWh/T", f"Prior ({prev_date or '-'})": f"{kpi_yest['kwh_ton']:.1f} kWh/T" if kpi_yest else "—", f"{curr_m_label} (MTD)": f"{kpi_curr_m['kwh_ton']:.1f} kWh/T", f"{prev_m_label}": f"{kpi_prev_m['kwh_ton']:.1f} kWh/T" if kpi_prev_m else "—"},
 
 # TAB 0: EXECUTIVE OPENING DASHBOARD (CLEAN EXECUTIVE CARD LAYOUT)
 with tab_home:
