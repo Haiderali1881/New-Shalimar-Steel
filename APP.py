@@ -908,7 +908,10 @@ with tab_exec:
             f"• *Billets Produced:* {kpi_today['tons']:.2f} Tons ({kpi_today['heats']} Heats)\n"
             f"• *Furnace Power:* {kpi_today['kwh_ton']:.1f} kWh/Ton\n"
             f"• *Si-Mn Consumption:* {kpi_today['simn_ton']:.2f} kg/Ton\n"
-
+            f"• *Chemistry In-Spec Rate:* {kpi_today['pass_rate']:.1f}%\n"
+            f"• *{curr_m_label} MTD Output:* {kpi_curr_m['tons']:,.1f} Tons ({kpi_curr_m['kwh_ton']:.1f} kWh/T | {kpi_curr_m['pass_rate']:.1f}% In-Spec)"
+        )
+        st.code(wa_text, language="markdown")
 
 # TAB 0: EXECUTIVE OPENING DASHBOARD (CLEAN EXECUTIVE CARD LAYOUT)
 with tab_home:
