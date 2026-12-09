@@ -939,8 +939,25 @@ with tab_exec:
 
         st.markdown("")
         comp_rows = [
-            {"Metric": "Billet Output", f"Latest ({latest_date})": f"{kpi_today['tons']:.2f} T ({kpi_today['heats']} Heats)", f"Prior ({prev_date or '-'})": f"{kpi_yest['tons']:.2f} T ({kpi_yest['heats']} Heats)" if kpi_yest else "—", f"{curr_m_label} (MTD)": f"{kpi_curr_m['tons']:,.1f} T ({kpi_curr_m['tons_per_day']:.1f} T/day)", f"{prev_m_label}": f"{kpi_prev_m['tons']:,.1f} T ({kpi_prev_m['tons_per_day']:.1f} T/day)" if kpi_prev_m else "—"},
-            {"Metric": "Specific Power (kWh/Ton)", f"Latest ({latest_date})": f"{kpi_today['kwh_ton']:.1f} kWh/T", f"Prior ({prev_date or '-'})": f"{kpi_yest['kwh_ton']:.1f} kWh/T" if kpi_yest else "—", f"{curr_m_label} (MTD)": f"{kpi_curr_m['kwh_ton']:.1f} kWh/T", f"{prev_m_label}": f"{kpi_prev_m['kwh_ton']:.1f} kWh/T" if kpi_prev_m else "—"},
+            {"Metric": "Billet Output",
+             f"Latest ({latest_date})": f"{kpi_today['tons']:.2f} T ({kpi_today['heats']} Heats)",
+             f"Prior ({prev_date or '-'})": f"{kpi_yest['tons']:.2f} T ({kpi_yest['heats']} Heats)" if kpi_yest else "—",
+             f"{curr_m_label} (MTD)": f"{kpi_curr_m['tons']:,.1f} T ({kpi_curr_m['tons_per_day']:.1f} T/day)",
+             f"{prev_m_label}": f"{kpi_prev_m['tons']:,.1f} T ({kpi_prev_m['tons_per_day']:.1f} T/day)" if kpi_prev_m else "—"},
+            {"Metric": "Specific Power (kWh/Ton)", f"Latest ({latest_date})": f"{kpi_today['kwh_ton']:.1f} kWh/T",
+             f"Prior ({prev_date or '-'})": f"{kpi_yest['kwh_ton']:.1f} kWh/T" if kpi_yest else "—",
+             f"{curr_m_label} (MTD)": f"{kpi_curr_m['kwh_ton']:.1f} kWh/T",
+             f"{prev_m_label}": f"{kpi_prev_m['kwh_ton']:.1f} kWh/T" if kpi_prev_m else "—"},
+            {"Metric": "Average Si-Mn (kg/Ton)", f"Latest ({latest_date})": f"{kpi_today['simn_ton']:.2f} kg/T",
+             f"Prior ({prev_date or '-'})": f"{kpi_yest['simn_ton']:.2f} kg/T" if kpi_yest else "—",
+             f"{curr_m_label} (MTD)": f"{kpi_curr_m['simn_ton']:.2f} kg/T",
+             f"{prev_m_label}": f"{kpi_prev_m['simn_ton']:.2f} kg/T" if kpi_prev_m else "—"},
+            {"Metric": "Chemistry In-Spec Pass Rate", f"Latest ({latest_date})": f"{kpi_today['pass_rate']:.1f}%",
+             f"Prior ({prev_date or '-'})": f"{kpi_yest['pass_rate']:.1f}%" if kpi_yest else "—",
+             f"{curr_m_label} (MTD)": f"{kpi_curr_m['pass_rate']:.1f}%",
+             f"{prev_m_label}": f"{kpi_prev_m['pass_rate']:.1f}%" if kpi_prev_m else "—"},
+        ]
+        st.dataframe(pd.DataFrame(comp_rows), use_container_width=True, hide_index=True)
 
 # TAB 0: EXECUTIVE OPENING DASHBOARD (CLEAN EXECUTIVE CARD LAYOUT)
 with tab_home:
