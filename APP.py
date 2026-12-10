@@ -1480,7 +1480,7 @@ with tab_bulk:
 with tab_graphs:
     g_hdr1, g_hdr2 = st.columns([3, 1])
     with g_hdr1:
-        st.subheader("📊 Monthly Production, Energy & Alloy Analytics")
+        st.subheader("📈 Monthly Production, Energy & Alloy Analytics")
 
     if os.path.exists(DAILY_HISTORY_FILE):
         hist_df = pd.read_csv(DAILY_HISTORY_FILE)
@@ -1488,75 +1488,77 @@ with tab_graphs:
         hist_df["Parsed_Date"] = pd.to_datetime(hist_df["Date"], format="%d-%m-%Y", errors="coerce")
         hist_df = hist_df.dropna(subset=["Parsed_Date"]).sort_values("Parsed_Date", ascending=True).reset_index(drop=True)
         hist_df["Month"] = hist_df["Parsed_Date"].dt.strftime("%Y-%m").fillna("All Dates")
-        hist_df["Month"] = hist_df["Parsed_Date"].dt.strftime("%Y-%m").fillna("All Dates")
 
-        hist_df["Clean_WAPDA"] = hist_df["WAPDA_Units"].abs()
-        hist_df.loc[(hist_df["Clean_WAPDA"] == 0) | (hist_df["Clean_WAPDA"] > 100000), "Clean_WAPDA"] = 0
+        for num_col in ["Production_Tons", "Units_Per_Ton", "SiMn_Consumed_kg", "WAPDA_Units", "Solar_Units", "Furnace_Total_Units"]:
+            if num_col in hist_df.columns:
+                hist_df[num_col] = pd.to_numeric(hist_df[num_col], errors="coerce").fillna(0.0)
+
+        hist_df["Clean_WAPDA"] = hist_df["WAPDA_Units"].abs() if "WAPDA_Units" in hist_df.columns else 0.0
+        hist_df.loc[(hist_df["Clean_WAPDA"] == 0) | (hist_df["Clean_WAPDA"] > 100000), "Clean_WAPDA"] = 0.0
 
         with g_hdr2:
-            selected_month = st.selectbox("📅 Select Month", ["All"] + sorted(hist_df["Month"].unique().tolist(), reverse=True), key="graphs_month_sel")
+            selected_month = st.selectbox("Select Month", ["All"] + sorted(hist_df["Month"].unique().tolist(), reverse=True), key="graph_month_sel")
 
-        view_df = hist_df if selected_month == "All" else hist_df[hist_df["Month"] == selected_month]
+        view_df = hist_df.copy() if selected_month == "All" else hist_df[hist_df["Month"] == selected_month].copy()
+        view_df = view_df.sort_values("Parsed_Date", ascending=True).reset_index(drop=True)
 
-        m_scrap_kg = 0.0
+        # Top KPI Summary Strip
+        tot_tons = float(view_df["Production_Tons"].sum())
+        days_cnt = int(view_df["Date"].nunique())
+        avg_daily_tons = (tot_tons / days_cnt) if days_cnt > 0 else 0.0
+        tot_units = float(view_df["Furnace_Total_Units"].sum()) if "Furnace_Total_Units" in view_df.columns else 0.0
+        weighted_upt = (tot_units / tot_tons) if tot_tons > 0 else 0.0
+        tot_simn = float(view_df["SiMn_Consumed_kg"].sum())
+        avg_simn_upt = (tot_simn / tot_tons) if tot_tons > 0 else 0.0
+        tot_wapda = float(view_df["Clean_WAPDA"].sum())
+        tot_solar = float(view_df["Solar_Units"].sum()) if "Solar_Units" in view_df.columns else 0.0
+        solar_pct = (tot_solar / (tot_wapda + tot_solar) * 100.0) if (tot_wapda + tot_solar) > 0 else 0.0
+        pwr_rate = float(st.session_state.get("power_rate", 45.0))
+
+        scrap_m_kg = 0.0
         if os.path.exists(SCRAP_DAILY_FILE):
-            sd_m = pd.read_csv(SCRAP_DAILY_FILE)
-            sd_m["Parsed_Date"] = pd.to_datetime(sd_m["Date"], dayfirst=True, errors="coerce")
-            sd_m["Month"] = sd_m["Parsed_Date"].dt.strftime("%Y-%m").fillna("All Dates")
-            sd_view = sd_m if selected_month == "All" else sd_m[sd_m["Month"] == selected_month]
-            m_scrap_kg = float(sd_view["Total_Scrap_In_kg"].sum())
+            sc_g = pd.read_csv(SCRAP_DAILY_FILE)
+            if not sc_g.empty and "Date" in sc_g.columns and "Total_Scrap_In_kg" in sc_g.columns:
+                sc_g["Date"] = sc_g["Date"].apply(normalize_date_str)
+                sc_g["Parsed_Date"] = pd.to_datetime(sc_g["Date"], format="%d-%m-%Y", errors="coerce")
+                sc_g["Month"] = sc_g["Parsed_Date"].dt.strftime("%Y-%m")
+                sc_sub = sc_g if selected_month == "All" else sc_g[sc_g["Month"] == selected_month]
+                scrap_m_kg = float(pd.to_numeric(sc_sub["Total_Scrap_In_kg"], errors="coerce").fillna(0).sum())
 
-        tot_t = float(view_df["Production_Tons"].sum())
-        tot_u = float(view_df["Furnace_Total_Units"].sum())
-        tot_mn = float(view_df["SiMn_Consumed_kg"].sum())
-        weighted_u_ton = (tot_u / tot_t) if tot_t else 0.0
-        weighted_mn_ton = (tot_mn / tot_t) if tot_t else 0.0
-        avg_day_t = (tot_t / len(view_df)) if len(view_df) else 0.0
+        gk1, gk2, gk3, gk4, gk5 = st.columns(5)
+        gk1.metric("Total Production", f"{tot_tons:,.2f} T", f"Avg: {avg_daily_tons:.2f} T / Day ({days_cnt} Days)")
+        gk2.metric("Weighted Units / Ton", f"{weighted_upt:.1f}", f"Total: {tot_units:,.0f} Units")
+        gk3.metric("Total Si-Mn Used", f"{tot_simn:,.0f} kg", f"Avg: {avg_simn_upt:.2f} kg / Ton")
+        gk4.metric("Clean WAPDA Units", f"{tot_wapda:,.0f}", f"Solar: {tot_solar:,.0f}")
+        gk5.metric("Month Scrap Received", f"{scrap_m_kg:,.0f} kg", f"{scrap_m_kg / 1000:,.2f} Tons")
 
-        k1, k2, k3, k4, k5 = st.columns(5)
-        k1.metric("Total Production", f"{tot_t:,.2f} T", f"Avg: {avg_day_t:,.2f} T / Day ({len(view_df)} Days)")
-        k2.metric("Weighted Units / Ton", f"{weighted_u_ton:,.1f}", f"Total: {tot_u:,.0f} Units")
-        k3.metric("Total Si-Mn Used", f"{tot_mn:,.0f} kg", f"Avg: {weighted_mn_ton:,.2f} kg / Ton")
-        k4.metric("Clean WAPDA Units", f"{int(view_df['Clean_WAPDA'].sum()):,}", f"Solar: {int(view_df['Solar_Units'].sum()):,}")
-        k5.metric("Month Scrap Received", f"{m_scrap_kg:,.0f} kg", f"{m_scrap_kg / 1000:,.2f} Tons")
-        m_solar_u = float(view_df["Solar_Units"].sum()) if "Solar_Units" in view_df.columns else 0.0
-        m_wapda_u = float(view_df["Clean_WAPDA"].sum())
-        m_solar_pct = (m_solar_u / (m_solar_u + m_wapda_u) * 100) if (m_solar_u + m_wapda_u) > 0 else 0.0
-
-        sc_m1, sc_m2, sc_m3 = st.columns(3)
-        sc_m1.metric("☀️ Month Solar Generation", f"{m_solar_u:,.0f} Units",
-                     f"Avg: {(m_solar_u / len(view_df) if len(view_df) else 0):,.0f} / Day")
-        sc_m2.metric("⚡ Solar Share of Total Power", f"{m_solar_pct:,.1f}%", f"Grid WAPDA: {m_wapda_u:,.0f} Units")
-        sc_m3.metric("💰 Est. Monthly Solar Savings", f"Rs {(m_solar_u * solar_tariff_pkr):,.0f}",
-                     f"@ Rs {solar_tariff_pkr:g} / Unit")
+        gk6, gk7, gk8 = st.columns(3)
+        gk6.metric("Solar Generation", f"{tot_solar:,.0f} Units", f"Avg: {(tot_solar / days_cnt if days_cnt else 0):,.0f} / Day")
+        gk7.metric("Solar Share of Total Power", f"{solar_pct:.1f}%", f"Grid WAPDA: {tot_wapda:,.0f} Units")
+        gk8.metric("Est. Solar Savings", f"Rs {tot_solar * pwr_rate:,.0f}", f"@ Rs {pwr_rate:.0f} / Unit")
 
         st.divider()
 
-        chart_df = view_df.set_index("Date")
-        g1, g2 = st.columns(2)
-        with g1:
+        # Chronological Charts (Using true datetime Parsed_Date on X-Axis)
+        ch1, ch2 = st.columns(2)
+        with ch1:
             st.markdown("**Daily Steel Production (Tons)**")
-            st.bar_chart(chart_df["Production_Tons"], height=260)
-        with g2:
+            st.bar_chart(view_df, x="Parsed_Date", y="Production_Tons", use_container_width=True)
+        with ch2:
             st.markdown("**Furnace Power Efficiency (Units / Ton)**")
-            st.line_chart(chart_df["Units_Per_Ton"], height=260)
+            eff_df = view_df[view_df["Units_Per_Ton"] > 0].copy()
+            st.line_chart(eff_df, x="Parsed_Date", y="Units_Per_Ton", use_container_width=True)
 
-        g3, g4 = st.columns(2)
-        with g3:
+        ch3, ch4 = st.columns(2)
+        with ch3:
             st.markdown("**Daily Si-Mn Consumption (kg)**")
-            st.bar_chart(chart_df["SiMn_Consumed_kg"], height=260)
-        with g4:
+            st.bar_chart(view_df, x="Parsed_Date", y="SiMn_Consumed_kg", use_container_width=True)
+        with ch4:
             st.markdown("**Daily WAPDA vs Solar Power Usage (Cleaned)**")
-            st.line_chart(chart_df[["Clean_WAPDA", "Solar_Units"]].rename(columns={"Clean_WAPDA": "WAPDA_Units"}), height=260)
-
-        st.divider()
-# TAB 4: BILLET GRADE ANALYTICS (WITH HEATS, CHEMISTRY & POWER SUB-TABS)
-with tab_grades:
-    st.subheader("🏷️ Billet Grade Production & Chemistry Analytics")
-    if os.path.exists(HEATS_HISTORY_FILE):
-        heats_all = pd.read_csv(HEATS_HISTORY_FILE)
-        heats_all["Grade_Category"] = heats_all["grade"].apply(normalize_grade)
-        valid_heats = heats_all[heats_all["Calc_Heat_Weight"] > 0]
+            pwr_cols = [c for c in ["Solar_Units", "Clean_WAPDA"] if c in view_df.columns]
+            st.line_chart(view_df, x="Parsed_Date", y=pwr_cols, use_container_width=True)
+    else:
+        st.info("No daily lab reports saved yet.")
 
         grade_full = valid_heats.groupby("Grade_Category", as_index=False).agg(
             Total_Heats=("sr_no", "count"),
