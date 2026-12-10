@@ -1661,6 +1661,7 @@ with tab_graphs:
             return "Rod", GRADE_SPECS["Rod"]
         return "A36", GRADE_SPECS["A36"]
 
+    heats_all = pd.read_csv(HEATS_HISTORY_FILE) if os.path.exists(HEATS_HISTORY_FILE) else pd.DataFrame()
     if not heats_all.empty:
         chem_df = heats_all.copy()
         for col in ["c_pct", "si_pct", "mn_pct", "s_pct", "p_pct", "Calc_Heat_Weight"]:
