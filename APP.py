@@ -1611,9 +1611,8 @@ with tab_graphs:
         with g_sub3:
             u_cols = [c for c in ["Date", "sr_no", "Grade_Category", "si_mn", "mill_scale", "p_ton_units", "h_total_unit", "furnace_temp", "ladle_temp", "purging", "lpd"] if c in filtered_heats.columns]
             st.dataframe(filtered_heats[u_cols], use_container_width=True, hide_index=True)
-            else:
-            st.info("No heat history saved yet. Process reports to categorize billets by grade (A36, H.T, 1040, etc.).")
-
+        else:
+        st.info("No heat history saved yet. Process reports to categorize billets by grade (A36, H.T, 1040, etc.).")
 
     # --- CHEMISTRY & SPECTRO OFF-GRADE ALERT LOG (PLANT SPEC SHEET) ---
     st.divider()
