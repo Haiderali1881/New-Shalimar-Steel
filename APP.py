@@ -557,8 +557,70 @@ def load_pdf_all_pages(uploaded_file) -> list[Image.Image]:
         pdf = pdfium.PdfDocument(uploaded_file.read())
         return [page.render(scale=1.7).to_pil() for page in pdf]
     return [Image.open(uploaded_file)]
+import cv2
+import numpy as np
+
+def enhance_document_scan(pil_img: Image.Image) -> Image.Image:
+    try:
+        rgb = np.array(pil_img.convert("RGB"))
+        orig = rgb.copy()
+        h, w = rgb.shape[:2]
+
+        scale = 800.0 / max(h, w) if max(h, w) > 800 else 1.0
+        small = cv2.resize(rgb, (int(w * scale), int(h * scale)))
+        gray = cv2.cvtColor(small, cv2.COLOR_RGB2GRAY)
+        blur = cv2.GaussianBlur(gray, (5, 5), 0)
+        edged = cv2.Canny(blur, 50, 150)
+        edged = cv2.dilate(edged, np.ones((3, 3), np.uint8), iterations=1)
+
+        contours, _ = cv2.findContours(edged, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+        contours = sorted(contours, key=cv2.contourArea, reverse=True)[:5]
+
+        doc_quad = None
+        min_area = (small.shape[0] * small.shape[1]) * 0.25
+        for c in contours:
+            if cv2.contourArea(c) < min_area:
+                continue
+            peri = cv2.arcLength(c, True)
+            approx = cv2.approxPolyDP(c, 0.02 * peri, True)
+            if len(approx) == 4:
+                doc_quad = approx.reshape(4, 2) / scale
+                break
+
+        if doc_quad is not None:
+            pts = doc_quad.astype("float32")
+            s = pts.sum(axis=1)
+            diff = np.diff(pts, axis=1)
+            ordered = np.zeros((4, 2), dtype="float32")
+            ordered[0] = pts[np.argmin(s)]
+            ordered[2] = pts[np.argmax(s)]
+            ordered[1] = pts[np.argmin(diff)]
+            ordered[3] = pts[np.argmax(diff)]
+
+            (tl, tr, br, bl) = ordered
+            max_w = int(max(np.linalg.norm(br - bl), np.linalg.norm(tr - tl)))
+            max_h = int(max(np.linalg.norm(tr - br), np.linalg.norm(tl - bl)))
+            if max_w > 200 and max_h > 200:
+                dst = np.array([[0, 0], [max_w - 1, 0], [max_w - 1, max_h - 1], [0, max_h - 1]], dtype="float32")
+                M = cv2.getPerspectiveTransform(ordered, dst)
+                orig = cv2.warpPerspective(orig, M, (max_w, max_h))
+
+        lab = cv2.cvtColor(orig, cv2.COLOR_RGB2LAB)
+        l_chan, a_chan, b_chan = cv2.split(lab)
+        bg = cv2.medianBlur(l_chan, 51)
+        norm_l = cv2.divide(l_chan, bg, scale=255)
+        clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+        norm_l = clahe.apply(norm_l)
+        cleaned = cv2.cvtColor(cv2.merge([norm_l, a_chan, b_chan]), cv2.COLOR_LAB2RGB)
+
+        gaussian = cv2.GaussianBlur(cleaned, (0, 0), 1.5)
+        sharpened = cv2.addWeighted(cleaned, 1.35, gaussian, -0.35, 0)
+        return Image.fromarray(sharpened)
+    except Exception:
+        return pil_img
 
 def call_gemini_with_fallback(client, image: Image.Image, prompt: str, schema):
+    image = enhance_document_scan(image)
     if image.width > 1600 or image.height > 1600:
         image = image.copy()
         image.thumbnail((1600, 1600))
