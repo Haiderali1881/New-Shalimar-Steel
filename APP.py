@@ -656,8 +656,8 @@ def get_gsheet_client():
         if "gcp_service_account" not in st.secrets or "GSHEET_URL" not in st.secrets:
             return None
         scopes = [
-            "https://googleapis.com",
-            "https://googleapis.com",
+            "https://googleapis.com" + "/auth/spreadsheets",
+            "https://googleapis.com" + "/auth/drive",
         ]
 
         creds = Credentials.from_service_account_info(dict(st.secrets["gcp_service_account"]), scopes=scopes)
