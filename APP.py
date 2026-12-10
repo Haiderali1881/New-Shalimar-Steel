@@ -651,16 +651,17 @@ ALL_CSV_TABLES = [
     BILLET_DISPATCH_FILE, STORE_ITEMS_FILE, STORE_SUMMARY_FILE
 ]
 
-def get_gsheet_client():
-    try:
-        if "gcp_service_account" not in st.secrets or "GSHEET_URL" not in st.secrets:
-            return None
-        scopes = ["https://googleapis.com", "https://googleapis.com"]
-        creds = Credentials.from_service_account_info(dict(st.secrets["gcp_service_account"]), scopes=scopes)
-        gc = gspread.authorize(creds)
-        return gc.open_by_url(st.secrets["GSHEET_URL"])
-    except Exception:
-        return None
+scopes = [
+    "https://googleapis.com",
+    "https://googleapis.com"
+]
+creds = Credentials.from_service_account_info(dict(st.secrets["gcp_service_account"]), scopes=scopes)
+gc = gspread.authorize(creds)
+return gc.open_by_url(st.secrets["GSHEET_URL"])
+except Exception as e:
+st.sidebar.error(f"GSheet Error: {e}")
+return None
+
 
 def sync_from_gsheets_once():
     if st.session_state.get("gsheet_pulled"):
@@ -681,18 +682,28 @@ def push_all_to_gsheets():
     sh = get_gsheet_client()
     if not sh:
         return False
-    existing_tabs = {ws.title: ws for ws in sh.worksheets()}
-    for fname in ALL_CSV_TABLES:
-        if os.path.exists(fname):
-            df_up = pd.read_csv(fname).fillna("")
-            tab_name = fname.replace(".csv", "")[:30]
-            if tab_name not in existing_tabs:
-                ws = sh.add_worksheet(title=tab_name, rows="2000", cols="30")
-            else:
-                ws = existing_tabs[tab_name]
-                ws.clear()
-            ws.update([df_up.columns.values.tolist()] + df_up.values.tolist())
-    return True
+
+    def push_all_to_gsheets():
+        sh = get_gsheet_client()
+        if not sh:
+            return False
+        try:
+            existing_tabs = {ws.title: ws for ws in sh.worksheets()}
+            for fname in ALL_CSV_TABLES:
+                if os.path.exists(fname):
+                    df_up = pd.read_csv(fname).fillna("")
+                    tab_name = fname.replace(".csv", "")[:30]
+                    if tab_name not in existing_tabs:
+                        ws = sh.add_worksheet(title=tab_name, rows="2000", cols="30")
+                    else:
+                        ws = existing_tabs[tab_name]
+                        ws.clear()
+                    ws.update([df_up.columns.values.tolist()] + df_up.values.tolist())
+            return True
+        except Exception as e:
+            st.sidebar.error(f"GSheet Write Error: {e}")
+            return False
+
 
 def normalize_date_str(val):
     dt = pd.to_datetime(str(val).strip(), dayfirst=True, format="mixed", errors="coerce")
