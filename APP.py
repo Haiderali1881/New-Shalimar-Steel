@@ -655,19 +655,11 @@ def get_gsheet_client():
     try:
         if "gcp_service_account" not in st.secrets or "GSHEET_URL" not in st.secrets:
             return None
-        scopes = [
-            "https://googleapis.com" + "/auth/spreadsheets",
-            "https://googleapis.com" + "/auth/drive",
-        ]
-
-        creds = Credentials.from_service_account_info(dict(st.secrets["gcp_service_account"]), scopes=scopes)
-        gc = gspread.authorize(creds)
+        gc = gspread.service_account_from_dict(dict(st.secrets["gcp_service_account"]))
         return gc.open_by_url(st.secrets["GSHEET_URL"])
     except Exception as e:
         st.sidebar.error(f"GSheet Error: {e}")
         return None
-
-
 def sync_from_gsheets_once():
     if st.session_state.get("gsheet_pulled"):
         return
