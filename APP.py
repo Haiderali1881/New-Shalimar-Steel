@@ -756,6 +756,14 @@ def push_all_to_gsheets():
                 else:
                     ws = existing_tabs[tab_name]
                     ws.clear()
+                    df_up = pd.read_csv(fname).fillna("")
+                    if "Date" in df_up.columns and not df_up.empty:
+                        df_up["Date"] = df_up["Date"].apply(normalize_date_str)
+                        df_up["_sort_dt"] = pd.to_datetime(df_up["Date"], format="%d-%m-%Y", errors="coerce")
+                        sort_cols = ["_sort_dt"] + (["sr_no"] if "sr_no" in df_up.columns else [])
+                        df_up = df_up.sort_values(sort_cols, ascending=True, na_position="last").drop(
+                            columns=["_sort_dt"]).reset_index(drop=True)
+                        df_up.to_csv(fname, index=False)
                 rows_to_write = [df_up.columns.astype(str).tolist()] + df_up.astype(str).values.tolist()
                 ws.update(values=rows_to_write, range_name="A1")
         return True
