@@ -666,28 +666,31 @@ def get_gsheet_client():
         st.sidebar.error(f"GSheet Error: {e}")
         return None
 
+
+def sync_from_gsheets_once():
+    if st.session_state.get("gsheet_pulled"):
         return
     sh = get_gsheet_client()
     if not sh:
         return
-    existing_tabs = {ws.title: ws for ws in sh.worksheets()}
-    for fname in ALL_CSV_TABLES:
-        tab_name = fname.replace(".csv", "")[:30]
-        if tab_name in existing_tabs:
-            records = existing_tabs[tab_name].get_all_records()
-            if records:
-                pd.DataFrame(records).to_csv(fname, index=False)
-    st.session_state["gsheet_pulled"] = True
+    try:
+        existing_tabs = {ws.title: ws for ws in sh.worksheets()}
+        for fname in ALL_CSV_TABLES:
+            tab_name = fname.replace(".csv", "")[:30]
+            if tab_name in existing_tabs:
+                records = existing_tabs[tab_name].get_all_records()
+                if records:
+                    pd.DataFrame(records).to_csv(fname, index=False)
+        st.session_state["gsheet_pulled"] = True
+    except Exception as e:
+        st.sidebar.error(f"GSheet Pull Error: {e}")
+
 
 def push_all_to_gsheets():
     sh = get_gsheet_client()
     if not sh:
         return False
 
-    def push_all_to_gsheets():
-        sh = get_gsheet_client()
-        if not sh:
-            return False
         try:
             existing_tabs = {ws.title: ws for ws in sh.worksheets()}
             for fname in ALL_CSV_TABLES:
