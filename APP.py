@@ -659,6 +659,7 @@ def get_gsheet_client():
             "https://googleapis.com",
             "https://googleapis.com",
         ]
+
         creds = Credentials.from_service_account_info(dict(st.secrets["gcp_service_account"]), scopes=scopes)
         gc = gspread.authorize(creds)
         return gc.open_by_url(st.secrets["GSHEET_URL"])
