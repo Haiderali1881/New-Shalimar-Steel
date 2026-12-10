@@ -786,9 +786,9 @@ with st.sidebar:
         st.toast("All dates normalized and duplicates removed!", icon="✅")
         st.rerun()
 
-tab_home, tab_graphs, tab_single, tab_bulk, tab_grades, tab_stock, tab_scrap, tab_comm, tab_store = st.tabs([
+tab_home, tab_graphs, tab_single, tab_bulk, tab_grades, tab_stock, tab_scrap, tab_comm, tab_store, tab_cost = st.tabs([
     "🏠 Plant Overview", "📈 Trends & Graphs", "📄 Single Day Lab", "📂 Bulk Lab (100+)",
-    "🏷️ Grade Analytics", "🪨 Alloy Stock", "🏗️ Scrap Ledger", "📊 Commercial & Dispatch", "🧰 Store Inventory"
+    "🏷️ Grade Analytics", "🪨 Alloy Stock", "🏗️ Scrap Ledger", "📊 Commercial & Dispatch", "🧰 Store Inventory", "💰 Billet Cost Sheet"
 ])
 
 
