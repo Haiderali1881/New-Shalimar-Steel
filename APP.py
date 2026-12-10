@@ -1614,6 +1614,7 @@ with tab_graphs:
             else:
             st.info("No heat history saved yet. Process reports to categorize billets by grade (A36, H.T, 1040, etc.).")
 
+
     # --- CHEMISTRY & SPECTRO OFF-GRADE ALERT LOG (PLANT SPEC SHEET) ---
     st.divider()
     st.subheader("🧪 Chemistry & Spectro Off-Grade Alert Log")
