@@ -651,20 +651,21 @@ ALL_CSV_TABLES = [
     BILLET_DISPATCH_FILE, STORE_ITEMS_FILE, STORE_SUMMARY_FILE
 ]
 
-scopes = [
-    "https://googleapis.com",
-    "https://googleapis.com"
-]
-creds = Credentials.from_service_account_info(dict(st.secrets["gcp_service_account"]), scopes=scopes)
-gc = gspread.authorize(creds)
-return gc.open_by_url(st.secrets["GSHEET_URL"])
-except Exception as e:
-st.sidebar.error(f"GSheet Error: {e}")
-return None
+def get_gsheet_client():
+    try:
+        if "gcp_service_account" not in st.secrets or "GSHEET_URL" not in st.secrets:
+            return None
+        scopes = [
+            "https://googleapis.com",
+            "https://googleapis.com",
+        ]
+        creds = Credentials.from_service_account_info(dict(st.secrets["gcp_service_account"]), scopes=scopes)
+        gc = gspread.authorize(creds)
+        return gc.open_by_url(st.secrets["GSHEET_URL"])
+    except Exception as e:
+        st.sidebar.error(f"GSheet Error: {e}")
+        return None
 
-
-def sync_from_gsheets_once():
-    if st.session_state.get("gsheet_pulled"):
         return
     sh = get_gsheet_client()
     if not sh:
