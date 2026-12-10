@@ -633,7 +633,7 @@ def call_gemini_with_fallback(client, image: Image.Image, prompt: str, schema):
     clean_image = prepare_image_for_gemini(image)
     last_error = ""
 
-    for m_name in ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"]:
+    for m_name in ["gemini-3.5-flash-lite", "gemini-3.5-flash"]:
 
         for attempt in range(3):
             try:
