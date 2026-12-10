@@ -750,6 +750,13 @@ def push_all_to_gsheets():
         for fname in ALL_CSV_TABLES:
             if os.path.exists(fname):
                 df_up = pd.read_csv(fname).fillna("")
+                if "Date" in df_up.columns and not df_up.empty:
+                    df_up["Date"] = df_up["Date"].apply(normalize_date_str)
+                    df_up["_sort_dt"] = pd.to_datetime(df_up["Date"], format="%d-%m-%Y", errors="coerce")
+                    sort_cols = ["_sort_dt"] + (["sr_no"] if "sr_no" in df_up.columns else [])
+                    df_up = df_up.sort_values(sort_cols, ascending=True, na_position="last").drop(
+                        columns=["_sort_dt"]).reset_index(drop=True)
+                    df_up.to_csv(fname, index=False)
                 tab_name = fname.replace(".csv", "")[:30]
                 if tab_name not in existing_tabs:
                     ws = sh.add_worksheet(title=tab_name, rows="2000", cols="30")
@@ -1477,8 +1484,10 @@ with tab_graphs:
 
     if os.path.exists(DAILY_HISTORY_FILE):
         hist_df = pd.read_csv(DAILY_HISTORY_FILE)
-        hist_df["Parsed_Date"] = pd.to_datetime(hist_df["Date"], dayfirst=True, errors="coerce")
-        hist_df = hist_df.sort_values("Parsed_Date")
+        hist_df["Date"] = hist_df["Date"].apply(normalize_date_str)
+        hist_df["Parsed_Date"] = pd.to_datetime(hist_df["Date"], format="%d-%m-%Y", errors="coerce")
+        hist_df = hist_df.dropna(subset=["Parsed_Date"]).sort_values("Parsed_Date", ascending=True).reset_index(drop=True)
+        hist_df["Month"] = hist_df["Parsed_Date"].dt.strftime("%Y-%m").fillna("All Dates")
         hist_df["Month"] = hist_df["Parsed_Date"].dt.strftime("%Y-%m").fillna("All Dates")
 
         hist_df["Clean_WAPDA"] = hist_df["WAPDA_Units"].abs()
