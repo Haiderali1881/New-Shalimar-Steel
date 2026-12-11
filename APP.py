@@ -1585,44 +1585,44 @@ with tab_graphs:
             Avg_Mn_Pct=("mn_pct", "mean"),
             Avg_Furnace_Temp=("furnace_temp", "mean"),
         )
-        total_all_t = float(grade_full["Total_Tons"].sum())
-        grade_full["Share_%"] = (grade_full["Total_Tons"] / total_all_t * 100).round(2) if total_all_t else 0.0
-        grade_full["Units_Per_Ton"] = (grade_full["Total_Units"] / grade_full["Total_Tons"]).round(2)
-        grade_full["SiMn_Per_Ton"] = (grade_full["Total_SiMn_kg"] / grade_full["Total_Tons"]).round(2)
+    total_all_t = float(grade_full["Total_Tons"].sum())
+    grade_full["Share_%"] = (grade_full["Total_Tons"] / total_all_t * 100).round(2) if total_all_t else 0.0
+    grade_full["Units_Per_Ton"] = (grade_full["Total_Units"] / grade_full["Total_Tons"]).round(2)
+    grade_full["SiMn_Per_Ton"] = (grade_full["Total_SiMn_kg"] / grade_full["Total_Tons"]).round(2)
 
-        st.dataframe(grade_full, use_container_width=True, hide_index=True)
+    st.dataframe(grade_full, use_container_width=True, hide_index=True)
 
-        gc1, gc2 = st.columns(2)
-        with gc1:
-            st.markdown("**Total Production by Billet Grade (Tons)**")
-            st.bar_chart(grade_full.set_index("Grade_Category")["Total_Tons"])
-        with gc2:
-            st.markdown("**Average Units / Ton by Billet Grade**")
-            st.bar_chart(grade_full.set_index("Grade_Category")["Units_Per_Ton"])
+    gc1, gc2 = st.columns(2)
+    with gc1:
+        st.markdown("**Total Production by Billet Grade (Tons)**")
+        st.bar_chart(grade_full.set_index("Grade_Category")["Total_Tons"])
+    with gc2:
+        st.markdown("**Average Units / Ton by Billet Grade**")
+        st.bar_chart(grade_full.set_index("Grade_Category")["Units_Per_Ton"])
 
-        st.markdown("### 🔍 Detailed Grade Inspection")
-        f_col1, f_col2 = st.columns(2)
-        with f_col1:
-            chosen_grade = st.selectbox("Filter by Billet Grade", ["All Grades"] + sorted(heats_all["Grade_Category"].unique().tolist()))
-        with f_col2:
-            heats_all["Date"] = heats_all["Date"].apply(normalize_date_str)
-            chosen_date = st.selectbox("Filter by Date", get_sorted_dates(heats_all["Date"], ["All Dates"]))
+    st.markdown("### 🔍 Detailed Grade Inspection")
+    f_col1, f_col2 = st.columns(2)
+    with f_col1:
+        chosen_grade = st.selectbox("Filter by Billet Grade", ["All Grades"] + sorted(heats_all["Grade_Category"].unique().tolist()))
+    with f_col2:
+        heats_all["Date"] = heats_all["Date"].apply(normalize_date_str)
+        chosen_date = st.selectbox("Filter by Date", get_sorted_dates(heats_all["Date"], ["All Dates"]))
 
-        filtered_heats = heats_all.copy()
-        if chosen_grade != "All Grades":
-            filtered_heats = filtered_heats[filtered_heats["Grade_Category"] == chosen_grade]
-        if chosen_date != "All Dates":
-            filtered_heats = filtered_heats[filtered_heats["Date"].astype(str) == chosen_date]
+    filtered_heats = heats_all.copy()
+    if chosen_grade != "All Grades":
+        filtered_heats = filtered_heats[filtered_heats["Grade_Category"] == chosen_grade]
+    if chosen_date != "All Dates":
+        filtered_heats = filtered_heats[filtered_heats["Date"].astype(str) == chosen_date]
 
-        g_sub1, g_sub2, g_sub3 = st.tabs(["🔥 Heats & Weights", "🧪 Lab Chemistry", "⚡ Power, Stock & Water"])
-        with g_sub1:
-            h_cols = [c for c in ["Date", "sr_no", "Grade_Category", "time_on", "time_off", "total_time", "frequency",
-                                  "strand2_pcs_expr", "S2_Total_PCS", "strand2_weight", "S2_Verify",
-                                  "strand1_pcs_expr", "S1_Total_PCS", "strand1_weight", "S1_Verify", "Calc_Heat_Weight"] if c in filtered_heats.columns]
-            st.dataframe(filtered_heats[h_cols], use_container_width=True, hide_index=True)
-        with g_sub2:
-            c_cols = [c for c in ["Date", "sr_no", "grade", "Grade_Category", "c_pct", "si_pct", "mn_pct", "p_pct", "s_pct", "cr_pct", "cu_pct", "sn_pct"] if c in filtered_heats.columns]
-            st.dataframe(filtered_heats[c_cols], use_container_width=True, hide_index=True)
+    g_sub1, g_sub2, g_sub3 = st.tabs(["🔥 Heats & Weights", "🧪 Lab Chemistry", "⚡ Power, Stock & Water"])
+    with g_sub1:
+        h_cols = [c for c in ["Date", "sr_no", "Grade_Category", "time_on", "time_off", "total_time", "frequency",
+                              "strand2_pcs_expr", "S2_Total_PCS", "strand2_weight", "S2_Verify",
+                              "strand1_pcs_expr", "S1_Total_PCS", "strand1_weight", "S1_Verify", "Calc_Heat_Weight"] if c in filtered_heats.columns]
+        st.dataframe(filtered_heats[h_cols], use_container_width=True, hide_index=True)
+    with g_sub2:
+        c_cols = [c for c in ["Date", "sr_no", "grade", "Grade_Category", "c_pct", "si_pct", "mn_pct", "p_pct", "s_pct", "cr_pct", "cu_pct", "sn_pct"] if c in filtered_heats.columns]
+        st.dataframe(filtered_heats[c_cols], use_container_width=True, hide_index=True)
         with g_sub3:
             u_cols = [c for c in
                       ["Date", "sr_no", "Grade_Category", "si_mn", "mill_scale", "p_ton_units", "h_total_unit",
