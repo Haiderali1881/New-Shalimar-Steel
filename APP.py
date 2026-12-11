@@ -2540,12 +2540,87 @@ with tab_gate:
     if os.path.exists(SECURITY_LOG_FILE):
         sec_df = pd.read_csv(SECURITY_LOG_FILE)
         if not sec_df.empty:
-            k1, k2, k3, k4 = st.columns(4)
-            k1.metric("Total Gate Movements", len(sec_df))
-            k2.metric("Vehicles IN", int((sec_df["Direction"] == "IN").sum()))
-            k3.metric("Vehicles OUT", int((sec_df["Direction"] == "OUT").sum()))
-            k4.metric("Voice Notes Processed", int((sec_df.get("Media_Type", "") == "Voice Note").sum()))
+            if not sec_df.empty:
+                def _classify_gate_row(row):
+                    """Classify a security_gate_log row as 'Employee' or 'Vehicle'."""
+                    summary = str(row.get("Summary", "")).lower()
+                    media = str(row.get("Media_Type", "")).lower()
+                    ident = str(row.get("Vehicle_No", "")).strip()
+                    mat = str(row.get("Material", "")).lower()
 
-            f_dir = st.radio("Filter Movement", ["All", "IN", "OUT", "CHECK"], horizontal=True)
-            disp_sec = sec_df if f_dir == "All" else sec_df[sec_df["Direction"] == f_dir]
-            st.dataframe(disp_sec.iloc[::-1], use_container_width=True, hide_index=True)
+                    if summary.startswith(
+                            "employee") or "photo + voice" in summary or "unidentified staff" in ident.lower():
+                        return "Employee"
+                    if any(k in mat for k in
+                           ["guard", "supervisor", "operator", "staff", "admin", "manager", "worker", "helper",
+                            "fitter", "electrician"]):
+                        return "Employee"
+                    if any(k in summary for k in
+                           ["vehicle", "truck", "trolley", "trailer", "loader", "scrap", "billet", "gate pass",
+                            "weighbridge"]):
+                        return "Vehicle"
+                    if re.match(r"^[A-Za-z]{2,4}[\s\-]?\d{2,4}$", ident):
+                        return "Vehicle"
+                    if any(k in media for k in ["photo", "voice"]):
+                        return "Employee"
+                    return "Vehicle" if ident else "Employee"
+
+
+                sec_df["Category"] = sec_df.apply(_classify_gate_row, axis=1)
+                sec_df["Dir_Clean"] = sec_df["Direction"].astype(str).str.strip().str.upper()
+
+                emp_df = sec_df[sec_df["Category"] == "Employee"]
+                veh_df = sec_df[sec_df["Category"] == "Vehicle"]
+
+                k1, k2, k3, k4, k5 = st.columns(5)
+                k1.metric("👷 Employees IN", int((emp_df["Dir_Clean"] == "IN").sum()), delta=f"{len(emp_df)} staff logs")
+                k2.metric("🚪 Employees OUT", int((emp_df["Dir_Clean"] == "OUT").sum()))
+                k3.metric("🚛 Vehicles IN", int((veh_df["Dir_Clean"] == "IN").sum()),
+                          delta=f"{len(veh_df)} vehicle logs")
+                k4.metric("🚚 Vehicles OUT", int((veh_df["Dir_Clean"] == "OUT").sum()))
+                k5.metric("⚠️ Needs Check", int((sec_df["Dir_Clean"] == "CHECK").sum()))
+
+                fc1, fc2 = st.columns([2, 2])
+                f_cat = fc1.radio("Entry Type", ["All", "Employee", "Vehicle"], horizontal=True, key="gate_cat_radio")
+                f_dir = fc2.radio("Filter Movement", ["All", "IN", "OUT", "CHECK"], horizontal=True,
+                                  key="gate_dir_radio")
+
+                disp_sec = sec_df.copy()
+                if f_cat != "All":
+                    disp_sec = disp_sec[disp_sec["Category"] == f_cat]
+                if f_dir != "All":
+                    disp_sec = disp_sec[disp_sec["Dir_Clean"] == f_dir]
+
+                disp_cols = [c for c in
+                             ["Date", "Time", "Category", "Direction", "Vehicle_No", "Material", "Weight_Qty",
+                              "Gate_Pass_No", "Summary", "Media_Type", "Sender"] if c in disp_sec.columns]
+                st.dataframe(
+                    disp_sec[disp_cols].iloc[::-1].rename(
+                        columns={"Vehicle_No": "Employee / Vehicle", "Material": "Role / Material"}),
+                    use_container_width=True,
+                    hide_index=True,
+                )
+
+
+            def _classify_gate_row(row):
+    """Classify a security_gate_log row as 'Employee' or 'Vehicle' using Summary, Media_Type, and Vehicle_No."""
+    summary = str(row.get("Summary", "")).lower()
+    media = str(row.get("Media_Type", "")).lower()
+    ident = str(row.get("Vehicle_No", "")).strip()
+    mat = str(row.get("Material", "")).lower()
+
+    # Explicit tags from updated Code.gs
+    if summary.startswith("employee") or "photo + voice" in summary or "unidentified staff" in ident.lower():
+        return "Employee"
+    if any(k in mat for k in ["guard", "supervisor", "operator", "staff", "admin", "manager", "worker", "helper", "fitter", "electrician"]):
+        return "Employee"
+    if any(k in summary for k in ["vehicle", "truck", "trolley", "trailer", "loader", "scrap", "billet", "gate pass", "weighbridge"]):
+        return "Vehicle"
+    # Pakistani vehicle registration pattern (e.g., LEA-1234, LZB 2985, KHI-992)
+    if re.match(r"^[A-Za-z]{2,4}[\s\-]?\d{2,4}$", ident):
+        return "Vehicle"
+    # Portrait photos / voice notes without vehicle plates default to Employee attendance
+    if any(k in media for k in ["photo", "voice"]):
+        return "Employee"
+    return "Vehicle" if ident else "Employee"
+
