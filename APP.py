@@ -705,16 +705,20 @@ def extract_store_page(client, image: Image.Image) -> MasterStoreReport:
 import gspread
 from google.oauth2.service_account import Credentials
 
-ASECURITY_LOG_FILE = "security_gate_log.csv"
-
 SECURITY_LOG_FILE = "security_gate_log.csv"
+INDIVIDUAL_HEATS_FILE = "individual_heats.csv"
+FURNACE_DAILY_FILE = "furnace_daily_log.csv"
+SCRAP_LEDGER_FILE = "scrap_ledger.csv"
+STORE_CONSUMPTION_FILE = "store_consumption.csv"
 
 ALL_CSV_TABLES = [
     DAILY_HISTORY_FILE, HEATS_HISTORY_FILE, STOCK_LEDGER_FILE,
     SCRAP_DAILY_FILE, SCRAP_VEHICLES_FILE, COMMERCIAL_DAILY_FILE,
     BILLET_DISPATCH_FILE, STORE_ITEMS_FILE, STORE_SUMMARY_FILE,
-    SECURITY_LOG_FILE,
+    SECURITY_LOG_FILE, INDIVIDUAL_HEATS_FILE, FURNACE_DAILY_FILE,
+    SCRAP_LEDGER_FILE, STORE_CONSUMPTION_FILE,
 ]
+
 
 def get_gsheet_client():
     try:
@@ -1419,6 +1423,16 @@ with tab_single:
 
 # TAB 2: BULK 100+ PHOTO UPLOADER
 with tab_bulk:
+    wa_heats = load_csv(INDIVIDUAL_HEATS_FILE)
+    wa_furnace = load_csv(FURNACE_DAILY_FILE)
+    if not wa_heats.empty or not wa_furnace.empty:
+        with st.expander(f"📲 Live WhatsApp Heat & Furnace Logs ({len(wa_heats)} heats, {len(wa_furnace)} shift summaries)", expanded=True):
+            if not wa_heats.empty:
+                st.caption("Individual Heats (Spectrometer + Handwritten Furnace/CCM)")
+                st.dataframe(wa_heats.iloc[::-1], use_container_width=True, hide_index=True)
+            if not wa_furnace.empty:
+                st.caption("Daily / Shift Furnace Production Summaries")
+                st.dataframe(wa_furnace.iloc[::-1], use_container_width=True, hide_index=True)
     st.subheader("Batch Process 100+ Daily Lab Report Photos")
     st.caption("Select all saved lab report photos at once. Each report is extracted with exact values, categorized by grade, saved to your monthly graphs, and bundled into a single downloadable ZIP of Excel + PDF files.")
 
@@ -1863,6 +1877,10 @@ with tab_stock:
 
 with tab_scrap:
     st.subheader("🏗️ Daily Scrap In Report & Yard Balance Ledger (Urdu + English)")
+    wa_scrap = load_csv(SCRAP_LEDGER_FILE)
+    if not wa_scrap.empty:
+        with st.expander(f"📲 Live WhatsApp Scrap Receipts ({len(wa_scrap)} entries)", expanded=True):
+            st.dataframe(wa_scrap.iloc[::-1], use_container_width=True, hide_index=True)
 
     sc_mode1, sc_mode2 = st.tabs(["📸 Upload Scrap In Report Photo(s)", "📊 Scrap Yard Ledger & Reconciliation"])
 
@@ -2097,6 +2115,10 @@ with tab_comm:
 # TAB 8: MILL STORE & SPARE PARTS INVENTORY (URDU + ENGLISH)
 with tab_store:
     st.subheader("🏪 Mill Store & Spare Parts Inventory Ledger (Urdu + English)")
+    wa_store = load_csv(STORE_CONSUMPTION_FILE)
+    if not wa_store.empty:
+        with st.expander(f"📲 Live WhatsApp Store Register Items ({len(wa_store)} items)", expanded=True):
+            st.dataframe(wa_store.iloc[::-1], use_container_width=True, hide_index=True)
 
     st_mode1, st_mode2 = st.tabs(["📤 Upload Store Report (Multi-Page PDF)", "📦 Store Stock, Departments & Reorder Alerts"])
 
