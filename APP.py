@@ -2314,23 +2314,31 @@ with tab_store:
 
         st.divider()
 
-        # Clean Searchable & Filterable Store Catalog
-        st.markdown("### 🔍 Store & Spare Parts Catalog")
-        f_s1, f_s2, f_s3 = st.columns([2, 1, 1])
+        # 1. STORE & SPARE PARTS INVENTORY (Own Search, Dept, Low Stock & Date Filter)
+        st.markdown("### 🔍 Store & Spare Parts Inventory")
+        f_s1, f_s2, f_s3, f_s4 = st.columns([2, 1.2, 1.2, 1])
         with f_s1:
-            search_q = st.text_input("Search Item (English or Urdu, e.g., Nozzle, Silica, Bearing, Copper)",
-                                     key="store_search")
+            search_q = st.text_input("Search Item (English or Urdu)", key="store_search")
         with f_s2:
             dept_opts = ["All Departments"] + sorted(si_df["Department"].unique().tolist())
             sel_dept = st.selectbox("Filter by Department", dept_opts, key="store_dept_filter")
         with f_s3:
+            inv_date_col = "report_date" if "report_date" in si_df.columns else ("Date" if "Date" in si_df.columns else None)
+            if inv_date_col:
+                inv_dates = sort_date_strings(si_df[inv_date_col].tolist(), ["All Dates"])
+                sel_inv_date = st.selectbox("Inventory Report Date", inv_dates, key="inv_date_sel")
+            else:
+                sel_inv_date = "All Dates"
+        with f_s4:
             st.write("")
             st.write("")
-            only_orders = st.checkbox("🚨 Low Stock Only (≤ 5 Qty)", value=False, key="store_order_only")
+            only_orders = st.checkbox("🚨 Low Stock (≤ 5)", value=False, key="store_order_only")
 
         view_si = si_df.copy()
         if sel_dept != "All Departments":
             view_si = view_si[view_si["Department"] == sel_dept]
+        if inv_date_col and sel_inv_date != "All Dates":
+            view_si = view_si[view_si[inv_date_col].apply(normalize_date_str) == sel_inv_date]
         if only_orders:
             view_si = view_si[view_si["Low_Stock"] == True]
         if search_q:
@@ -2338,7 +2346,7 @@ with tab_store:
             view_si = view_si[
                 view_si["item_english"].astype(str).str.lower().str.contains(q, na=False) |
                 view_si["item_urdu"].astype(str).str.lower().str.contains(q, na=False)
-                ]
+            ]
 
         pretty_names = {
             "item_english": "Item (English)",
@@ -2355,32 +2363,29 @@ with tab_store:
         op_s = pd.to_numeric(view_si.get("opening_qty", 0), errors="coerce").fillna(0)
         rc_s = pd.to_numeric(view_si.get("received_qty", 0), errors="coerce").fillna(0)
         cl_s = pd.to_numeric(view_si.get("closing_qty", 0), errors="coerce").fillna(0)
-        cs_s = pd.to_numeric(view_si.get("consumed_qty", 0), errors="coerce").fillna(0)
-
         inv_mask = (op_s > 0) | (rc_s > 0) | (cl_s > 0)
-        cons_mask = (cs_s > 0)
-
         inv_df = view_si[inv_mask].copy()
-        cons_df = view_si[cons_mask].copy()
 
         inv_cols = [c for c in ["Department", "item_english", "item_urdu", "opening_qty", "received_qty", "consumed_qty", "closing_qty", "rate", "closing_amount", "Low_Stock"] if c in inv_df.columns]
-        cons_cols = [c for c in ["Department", "item_english", "item_urdu", "consumed_qty", "rate", "closing_amount"] if c in cons_df.columns]
-
-        st.markdown(f"#### 📦 Store & Spare Parts Inventory ({len(inv_df)} stocked items)")
+        st.markdown(f"#### 📦 Stocked Spare Parts ({len(inv_df)} items)")
         st.dataframe(inv_df[inv_cols].rename(columns=pretty_names), use_container_width=True, hide_index=True)
 
         st.divider()
-        st.markdown("### 🔥 Daily Store Consumption Ledger")
 
-        # Build unified daily consumption from both Store Reports (consumed_qty > 0) and Awais WhatsApp log
+        # 2. DAILY STORE CONSUMPTION LEDGER (Completely Independent Date Dropdown & Filters)
+        st.markdown("### 🔥 Daily Store Consumption Ledger")
+        full_cs = pd.to_numeric(si_df.get("consumed_qty", 0), errors="coerce").fillna(0)
+        cons_df = si_df[full_cs > 0].copy()
+
         daily_rows = []
         if not cons_df.empty:
             for _, r in cons_df.iterrows():
                 amt_val = pd.to_numeric(r.get("closing_amount", 0), errors="coerce")
                 if pd.isna(amt_val) or amt_val == 0:
                     amt_val = pd.to_numeric(r.get("consumed_qty", 0), errors="coerce") * pd.to_numeric(r.get("rate", 0), errors="coerce")
+                raw_dt = r.get("report_date", r.get("Date", "Uploaded Report"))
                 daily_rows.append({
-                    "Date": str(r.get("report_date", r.get("Date", "Uploaded Report"))).strip(),
+                    "Date": normalize_date_str(raw_dt) if str(raw_dt).strip() not in ("", "nan", "None") else "Uploaded Report",
                     "Department": str(r.get("Department", "General")).strip(),
                     "Item (English)": str(r.get("item_english", "")).strip(),
                     "Item (Urdu)": str(r.get("item_urdu", "")).strip(),
@@ -2395,7 +2400,7 @@ with tab_store:
             for _, r in wa_c.iterrows():
                 amt_val = pd.to_numeric(str(r.get("Amount_Rs", 0)).replace(",", "").strip(), errors="coerce")
                 daily_rows.append({
-                    "Date": str(r.get("Date", "")).strip(),
+                    "Date": normalize_date_str(r.get("Date", "")),
                     "Department": "Store Register",
                     "Item (English)": str(r.get("Item_Name", "")).strip(),
                     "Item (Urdu)": "",
@@ -2408,12 +2413,12 @@ with tab_store:
         daily_cons_df = pd.DataFrame(daily_rows)
 
         if not daily_cons_df.empty:
-            c_dates = sort_date_strings([d for d in daily_cons_df["Date"].unique() if d and d != "nan"], ["All Dates"])
+            c_dates = sort_date_strings(daily_cons_df["Date"].tolist(), ["All Dates"])
             sel_c_date = st.selectbox("Filter Daily Consumption by Date", c_dates, key="daily_cons_date_sel")
             disp_cons = daily_cons_df if sel_c_date == "All Dates" else daily_cons_df[daily_cons_df["Date"] == sel_c_date]
 
             dc1, dc2, dc3 = st.columns(3)
-            dc1.metric("📅 Date", sel_c_date)
+            dc1.metric("📅 Consumption Date", sel_c_date)
             dc2.metric("🧾 Consumed Line Items", f"{len(disp_cons)} items")
             dc3.metric("💸 Total Consumption Expense", f"Rs {disp_cons['Amount (Rs)'].sum():,.0f}")
 
