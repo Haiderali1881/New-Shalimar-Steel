@@ -794,6 +794,16 @@ def normalize_date_str(val):
     dt = pd.to_datetime(str(val).strip(), dayfirst=True, format="mixed", errors="coerce")
     return dt.strftime("%d-%m-%Y") if pd.notna(dt) else str(val).strip()
 
+def sort_date_strings(items, prefix_options=None):
+    cleaned = [normalize_date_str(x) for x in items if str(x).strip() and str(x).strip().lower() not in ("nan", "nat", "none")]
+    unique_dates = list(dict.fromkeys(cleaned))
+    sorted_dates = sorted(
+        unique_dates,
+        key=lambda x: pd.to_datetime(x, format="%d-%m-%Y", errors="coerce") or pd.Timestamp.min,
+        reverse=True
+    )
+    return (prefix_options or []) + sorted_dates
+
 def get_sorted_dates(series, prefix_options=None):
     cleaned = series.dropna().apply(normalize_date_str)
     unique_dates = list(dict.fromkeys(cleaned.tolist()))
@@ -1638,7 +1648,7 @@ with tab_graphs:
                                      key="grade_filter_sel")
             with gf2:
                 sel_gd = st.selectbox("Filter by Date",
-                                      ["All Dates"] + sorted(valid_heats["Date"].unique().tolist(), reverse=True),
+                                      sort_date_strings(valid_heats["Date"].tolist(), ["All Dates"]),
                                       key="grade_date_sel")
 
             filtered_heats = valid_heats.copy()
@@ -2082,7 +2092,7 @@ with tab_comm:
                 st.markdown("### 🔍 Filter Dispatches by Date, Billet Grade & Size")
                 f1, f2, f3 = st.columns(3)
                 with f1:
-                    sel_d_date = st.selectbox("Filter by Date", ["All Dates"] + sorted(dp_hist["Date"].astype(str).unique().tolist(), reverse=True), key="disp_date_f")
+                    sel_d_date = st.selectbox("Filter by Date", sort_date_strings(dp_hist["Date"].astype(str, ["All Dates"]).unique().tolist(), reverse=True), key="disp_date_f")
                 with f2:
                     grade_opts = ["All Grades"] + (sorted(dp_hist["billet_grade"].dropna().astype(str).unique().tolist()) if "billet_grade" in dp_hist.columns else [])
                     sel_d_grade = st.selectbox("Filter by Billet Grade", grade_opts, key="disp_grade_f")
@@ -2369,7 +2379,7 @@ with tab_store:
             daily_cons_df = pd.DataFrame(daily_rows)
 
             if not daily_cons_df.empty:
-                c_dates = ["All Dates"] + sorted([d for d in daily_cons_df["Date"].unique() if d and d != "nan"], reverse=True)
+                c_dates = sort_date_strings([d for d in daily_cons_df["Date"].unique() if d and d != "nan"], ["All Dates"])
                 sel_c_date = st.selectbox("Filter Daily Consumption by Date", c_dates, key="daily_cons_date_sel")
                 disp_cons = daily_cons_df if sel_c_date == "All Dates" else daily_cons_df[daily_cons_df["Date"] == sel_c_date]
 
