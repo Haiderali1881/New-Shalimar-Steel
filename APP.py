@@ -2391,3 +2391,161 @@ with tab_store:
             else:
                 st.info("No scrap vehicle records saved yet.")
 
+
+
+class GateSecurityEntry(BaseModel):
+    direction: str
+    vehicle_no: str
+    material_type: str
+    weight_qty: str
+    gate_pass_no: str
+    summary: str
+
+GATE_EXTRACT_PROMPT = (
+    "You are analyzing a security gate entry from New Shalimar Steel Industries Unit 3 (Lahore, Pakistan). "
+    "This may be a photo (gate pass, weighbridge kanta slip, vehicle, or load) OR a guard voice note in Urdu, Punjabi, or English. "
+    "Extract: direction ('IN' for incoming/entry, 'OUT' for outgoing/dispatch, 'CHECK' if unclear), "
+    "vehicle_no (Pakistani plate format like LEA-1234), material_type (Scrap, Billets, Alloys, Store, Empty, etc.), "
+    "weight_qty (with unit), gate_pass_no, and a concise English summary (translating Urdu/Punjabi speech if audio)."
+)
+
+def extract_gate_media_item(file_bytes: bytes, mime_type: str) -> GateSecurityEntry:
+    from google.genai import types
+    raw_keys = str(st.secrets.get("GEMINI_API_KEY", os.getenv("GEMINI_API_KEY", "")))
+    key_pool = [k.strip() for k in raw_keys.split(",") if k.strip()]
+    clients_to_try = [genai.Client(api_key=k) for k in key_pool] if key_pool else [genai.Client(api_key=api_key)]
+
+    if mime_type.startswith("image/"):
+        pil_img = Image.open(io.BytesIO(file_bytes))
+        pil_img = enhance_document_scan(pil_img)
+        buf = io.BytesIO()
+        pil_img.convert("RGB").save(buf, format="JPEG", quality=85)
+        media_part = types.Part.from_bytes(data=buf.getvalue(), mime_type="image/jpeg")
+    else:
+        media_part = types.Part.from_bytes(data=file_bytes, mime_type=mime_type)
+
+    last_err = ""
+    for active_client in clients_to_try:
+        for m_name in ["gemini-3.5-flash-lite", "gemini-3.5-flash"]:
+            try:
+                resp = active_client.models.generate_content(
+                    model=m_name,
+                    contents=[media_part, GATE_EXTRACT_PROMPT],
+                    config={
+                        "response_mime_type": "application/json",
+                        "response_schema": GateSecurityEntry,
+                    },
+                )
+                return GateSecurityEntry.model_validate_json(resp.text)
+            except Exception as e:
+                last_err = str(e)
+                if "429" in last_err or "404" in last_err or "503" in last_err:
+                    continue
+                raise e
+    raise RuntimeError(f"Gate media extraction failed: {last_err}")
+
+with tab_gate:
+    import re
+    from datetime import datetime
+    st.subheader("🚧 Unit 3 Security — Gate Images & Voice Note Ledger")
+    st.caption("Upload WhatsApp 'Export Chat (Attach Media)' .zip OR directly drop gate photos & guard voice notes (.opus, .ogg, .m4a, .jpg).")
+
+    gate_uploads = st.file_uploader(
+        "Upload U3 Security WhatsApp Export (.zip) or Individual Photos / Voice Notes",
+        type=["zip", "jpg", "jpeg", "png", "webp", "opus", "ogg", "m4a", "mp3"],
+        accept_multiple_files=True,
+        key="u3_gate_media_up"
+    )
+
+    if gate_uploads and st.button("🚀 Process Gate Photos & Voice Notes", type="primary"):
+        import zipfile
+        items_queue = []
+        msg_re = re.compile(r"^\[?(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}),?\s+(\d{1,2}:\d{2}(?::\d{2})?\s*(?:[APap][Mm])?)\]?\s*(?:-|\])\s*([^:]+):\s*(.+)$")
+        attach_re = re.compile(r"([A-Za-z0-9._-]+\.(?:jpg|jpeg|png|webp|opus|ogg|m4a|mp3))", re.IGNORECASE)
+
+        MIME_MAP = {
+            ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp",
+            ".opus": "audio/ogg", ".ogg": "audio/ogg", ".m4a": "audio/mp4", ".mp3": "audio/mpeg",
+        }
+
+        for up in gate_uploads:
+            if up.name.lower().endswith(".zip"):
+                with zipfile.ZipFile(io.BytesIO(up.read())) as zf:
+                    zip_files = {os.path.basename(n): n for n in zf.namelist() if not n.endswith("/")}
+                    meta_lookup = {}
+                    txt_files = [n for n in zf.namelist() if n.lower().endswith(".txt")]
+                    if txt_files:
+                        chat_txt = zf.read(txt_files[0]).decode("utf-8", errors="ignore")
+                        for line in chat_txt.splitlines():
+                            line = line.strip().lstrip("\u200e\u200f")
+                            m = msg_re.match(line)
+                            if m:
+                                d_raw, t_raw, sender, body = m.groups()
+                                att = attach_re.search(body)
+                                if att:
+                                    meta_lookup[att.group(1)] = (normalize_date_str(d_raw.replace("/", "-")), t_raw.strip(), sender.strip())
+
+                    for bname, full_path in sorted(zip_files.items()):
+                        ext = os.path.splitext(bname)[1].lower()
+                        if ext in MIME_MAP:
+                            d_s, t_s, snd = meta_lookup.get(bname, (datetime.now().strftime("%d-%m-%Y"), "", "WhatsApp Export"))
+                            items_queue.append((d_s, t_s, snd, bname, zf.read(full_path), MIME_MAP[ext]))
+            else:
+                ext = os.path.splitext(up.name)[1].lower()
+                if ext in MIME_MAP:
+                    items_queue.append((datetime.now().strftime("%d-%m-%Y"), datetime.now().strftime("%H:%M"), "Direct Upload", up.name, up.read(), MIME_MAP[ext]))
+
+        if not items_queue:
+            st.warning("No supported images or voice notes found in the uploaded files.")
+        else:
+            prog = st.progress(0)
+            extracted_gate = []
+            for idx, (d_s, t_s, snd, fname, fbytes, mime) in enumerate(items_queue):
+                try:
+                    res = extract_gate_media_item(fbytes, mime)
+                    extracted_gate.append({
+                        "Date": d_s,
+                        "Time": t_s,
+                        "Direction": res.direction,
+                        "Vehicle_No": res.vehicle_no,
+                        "Material": res.material_type,
+                        "Weight_Qty": res.weight_qty,
+                        "Gate_Pass_No": res.gate_pass_no,
+                        "Summary": res.summary,
+                        "Media_Type": "Voice Note" if mime.startswith("audio/") else "Photo",
+                        "Source_File": fname,
+                        "Sender": snd,
+                    })
+                except Exception as ex:
+                    st.warning(f"Skipped {fname}: {ex}")
+                prog.progress((idx + 1) / len(items_queue))
+
+            if extracted_gate:
+                st.session_state["preview_gate_df"] = pd.DataFrame(extracted_gate)
+
+    if "preview_gate_df" in st.session_state and not st.session_state["preview_gate_df"].empty:
+        st.markdown("**Review Extracted Gate Movements (Edit Any Row Before Saving)**")
+        edited_gate = st.data_editor(st.session_state["preview_gate_df"], num_rows="dynamic", use_container_width=True)
+        if st.button("💾 Save Gate Log & Sync to Google Sheets"):
+            old_g = pd.read_csv(SECURITY_LOG_FILE) if os.path.exists(SECURITY_LOG_FILE) else pd.DataFrame()
+            comb_g = pd.concat([old_g, edited_gate], ignore_index=True)
+            comb_g = comb_g.drop_duplicates(subset=["Date", "Source_File", "Summary"], keep="last")
+            comb_g.to_csv(SECURITY_LOG_FILE, index=False)
+            push_all_to_gsheets()
+            del st.session_state["preview_gate_df"]
+            st.success(f"Saved {len(comb_g)} gate records and synced to Google Sheets!")
+            st.rerun()
+
+    st.divider()
+    if os.path.exists(SECURITY_LOG_FILE):
+        sec_df = pd.read_csv(SECURITY_LOG_FILE)
+        if not sec_df.empty:
+            k1, k2, k3, k4 = st.columns(4)
+            k1.metric("Total Gate Movements", len(sec_df))
+            k2.metric("Vehicles IN", int((sec_df["Direction"] == "IN").sum()))
+            k3.metric("Vehicles OUT", int((sec_df["Direction"] == "OUT").sum()))
+            k4.metric("Voice Notes Processed", int((sec_df.get("Media_Type", "") == "Voice Note").sum()))
+
+            f_dir = st.radio("Filter Movement", ["All", "IN", "OUT", "CHECK"], horizontal=True)
+            disp_sec = sec_df if f_dir == "All" else sec_df[sec_df["Direction"] == f_dir]
+            st.dataframe(disp_sec.iloc[::-1], use_container_width=True, hide_index=True)
