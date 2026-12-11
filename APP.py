@@ -2107,20 +2107,33 @@ with tab_comm:
                     gs_sum["Total_Tons"] = gs_sum["Total_Weight_kg"] / 1000.0
                     st.dataframe(gs_sum, use_container_width=True, hide_index=True)
 
-            if not cm_hist.empty:
-                st.divider()
-                st.markdown("### 📑 Daily Commercial Cost & Stock Reconciliation History")
-                st.dataframe(cm_hist, use_container_width=True, hide_index=True)
-        else:
-            st.info("No Commercial or Dispatch reports saved yet. Upload a Master Commercial Report in the first sub-tab to populate dispatch data.")
+            wa_store = load_csv(STORE_CONSUMPTION_FILE)
+            if not wa_store.empty:
+                with st.expander(f"📲 Awais Daily Store Usage Log ({len(wa_store)} items logged)", expanded=True):
+                    wa_store = wa_store.copy()
+                    wa_store["Amount_Num"] = pd.to_numeric(
+                        wa_store["Amount_Rs"].astype(str).str.replace(",", "").str.strip(), errors="coerce"
+                    ).fillna(0.0)
 
-# TAB 8: MILL STORE & SPARE PARTS INVENTORY (URDU + ENGLISH)
-with tab_store:
-    st.subheader("🏪 Mill Store & Spare Parts Inventory Ledger (Urdu + English)")
-    wa_store = load_csv(STORE_CONSUMPTION_FILE)
-    if not wa_store.empty:
-        with st.expander(f"📲 Live WhatsApp Store Register Items ({len(wa_store)} items)", expanded=True):
-            st.dataframe(wa_store.iloc[::-1], use_container_width=True, hide_index=True)
+                    dates_list = ["All Dates"] + sorted(
+                        [d for d in wa_store["Date"].astype(str).unique() if d.strip()], reverse=True
+                    )
+                    sel_store_date = st.selectbox("Select Register Date", dates_list, key="wa_store_date_sel")
+
+                    view_store = wa_store if sel_store_date == "All Dates" else wa_store[
+                        wa_store["Date"].astype(str) == sel_store_date]
+
+                    s1, s2, s3 = st.columns(3)
+                    s1.metric("📅 Selected Date", sel_store_date)
+                    s2.metric("📦 Items Consumed", f"{len(view_store)} items")
+                    s3.metric("💰 Total Daily Usage", f"Rs {view_store['Amount_Num'].sum():,.0f}")
+
+                    st.dataframe(
+                        view_store[
+                            ["Date", "Time", "Item_Name", "Quantity", "Unit", "Amount_Rs", "Page_Total_Rs"]].iloc[::-1],
+                        use_container_width=True,
+                        hide_index=True,
+                    )
 
     st_mode1, st_mode2 = st.tabs(["📤 Upload Store Report (Multi-Page PDF)", "📦 Store Stock, Departments & Reorder Alerts"])
 
