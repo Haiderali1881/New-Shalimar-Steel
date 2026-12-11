@@ -719,6 +719,8 @@ ALL_CSV_TABLES = [
     SCRAP_LEDGER_FILE, STORE_CONSUMPTION_FILE,
 ]
 
+def load_csv(filename):
+    return pd.read_csv(filename) if os.path.exists(filename) else pd.DataFrame()
 
 def get_gsheet_client():
     try:
