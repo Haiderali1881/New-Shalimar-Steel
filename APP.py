@@ -1835,34 +1835,66 @@ with tab_stock:
         sk4.metric("Total Mill Scale Consumed", f"{tot_mill_cons:,.0f} kg")
         st.divider()
 
-    # Record New Stock Arrival (Calendar Picker + Only Si-Mn & Mill Scale)
+    # AI Report Uploader for Si-Mn & Mill Scale Stock Arrivals (Photo or Multi-Page PDF)
     with st.container(border=True):
-        st.markdown("**➕ Record Stock Arrival**")
-        c_s1, c_s2, c_s3, c_s4 = st.columns([1.2, 1.2, 1.2, 2])
-        with c_s1:
-            stk_date_obj = st.date_input("Arrival Date", format="DD/MM/YYYY", key="stk_date_picker")
-        with c_s2:
-            stk_mat = st.selectbox("Material", ["Si-Mn", "Mill Scale"], key="stk_mat_sel")
-        with c_s3:
-            stk_qty = st.number_input("Stock Received (+ kg)", min_value=0.0, step=100.0, key="stk_qty_in")
-        with c_s4:
-            stk_note = st.text_input("Supplier / Vehicle / Gate Pass", placeholder="e.g. Hamza Alloys - GP #412", key="stk_note_in")
+        st.markdown("**📤 Upload Si-Mn & Mill Scale Stock Report (Photo or PDF)**")
+        stk_files = st.file_uploader(
+            "Upload Stock Arrival / Weighbridge / Alloy Ledger Report(s)",
+            type=["pdf", "jpg", "jpeg", "png"],
+            accept_multiple_files=True,
+            key="stk_report_up",
+        )
+        if stk_files and st.button("🚀 Extract & Save Stock Arrivals", type="primary", disabled=not api_key):
+            client = genai.Client(api_key=api_key)
+            all_pages = []
+            for f in stk_files:
+                all_pages.extend(load_pdf_all_pages(f))
 
-        if st.button("📥 Save Stock Arrival", type="primary"):
-            if stk_qty > 0:
-                new_row = pd.DataFrame([{
-                    "Date": stk_date_obj.strftime("%d-%m-%Y"),
-                    "Material": stk_mat,
-                    "Added_kg": float(stk_qty),
-                    "Note": stk_note.strip() or "-"
-                }])
-                s_stk = pd.concat([s_stk, new_row], ignore_index=True)
+            prog = st.progress(0)
+            extracted_rows = []
+            prompt = (
+                "Extract all Si-Mn (Silico Manganese) and Mill Scale stock arrivals / receipts from this New Shalimar Steel Unit 3 report. "
+                "Return strict JSON with key \"arrivals\": a list of objects, each having: "
+                "\"Date\" (DD-MM-YYYY format), "
+                "\"Material\" (strictly \"Si-Mn\" or \"Mill Scale\"), "
+                "\"Added_kg\" (numeric weight in kilograms; convert tons to kg by multiplying by 1000), "
+                "\"Note\" (Supplier name, Vehicle No, Gate Pass No, or Slip No)."
+            )
+
+            for idx, pg_img in enumerate(all_pages):
+                try:
+                    resp = client.models.generate_content(
+                        model="gemini-2.5-flash",
+                        contents=[pg_img, prompt],
+                        config={"response_mime_type": "application/json"},
+                    )
+                    data_json = json.loads(resp.text)
+                    for item in data_json.get("arrivals", []):
+                        qty = float(str(item.get("Added_kg", 0)).replace(",", "").strip() or 0)
+                        if qty > 0:
+                            mat_raw = str(item.get("Material", "Si-Mn")).strip().lower()
+                            mat_clean = "Mill Scale" if ("mill" in mat_raw or "scale" in mat_raw) else "Si-Mn"
+                            extracted_rows.append({
+                                "Date": normalize_date_str(item.get("Date", pd.Timestamp.now().strftime("%d-%m-%Y"))),
+                                "Material": mat_clean,
+                                "Added_kg": qty,
+                                "Note": str(item.get("Note", "-")).strip() or "-",
+                            })
+                except Exception as ex:
+                    st.warning(f"Page {idx + 1} extraction notice: {ex}")
+                prog.progress((idx + 1) / max(1, len(all_pages)))
+
+            if extracted_rows:
+                new_df = pd.DataFrame(extracted_rows)
+                s_stk = pd.concat([s_stk, new_df], ignore_index=True).drop_duplicates(
+                    subset=["Date", "Material", "Added_kg", "Note"], keep="last"
+                )
                 s_stk.to_csv(STOCK_LEDGER_FILE, index=False)
                 push_all_to_gsheets()
-                st.toast(f"Added {stk_qty:,.0f} kg of {stk_mat}!", icon="✅")
+                st.toast(f"Extracted & saved {len(extracted_rows)} stock arrival entries!", icon="✅")
                 st.rerun()
             else:
-                st.warning("Enter a quantity greater than 0 kg.")
+                st.warning("No Si-Mn or Mill Scale arrival quantities (> 0 kg) found in the uploaded report.")
 
     st.markdown("")
     st.markdown("### Daily Si-Mn & Mill Scale Balance Log")
