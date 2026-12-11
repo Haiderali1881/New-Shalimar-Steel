@@ -528,8 +528,6 @@ def save_store_records(rep_date: str, dept_df: pd.DataFrame, items_df: pd.DataFr
         i_copy = items_df.copy()
         i_copy.insert(0, "Date", clean_date)
         i_copy.to_csv(STORE_ITEMS_FILE, index=False)
-        pd.DataFrame(sum_rows).to_csv(STORE_SUMMARY_FILE, index=False)
-       
 
 def load_uploaded_as_image(uploaded_file) -> Image.Image:
     if uploaded_file.name.lower().endswith(".pdf"):
