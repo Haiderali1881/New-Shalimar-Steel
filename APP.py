@@ -2092,7 +2092,7 @@ with tab_comm:
                 st.markdown("### 🔍 Filter Dispatches by Date, Billet Grade & Size")
                 f1, f2, f3 = st.columns(3)
                 with f1:
-                    sel_d_date = st.selectbox("Filter by Date", sort_date_strings(dp_hist["Date"].astype(str, ["All Dates"]).unique().tolist(), reverse=True), key="disp_date_f")
+                    sel_d_date = st.selectbox("Filter by Date", sort_date_strings(dp_hist["Date"].tolist(), ["All Dates"]), key="disp_date_f")
                 with f2:
                     grade_opts = ["All Grades"] + (sorted(dp_hist["billet_grade"].dropna().astype(str).unique().tolist()) if "billet_grade" in dp_hist.columns else [])
                     sel_d_grade = st.selectbox("Filter by Billet Grade", grade_opts, key="disp_grade_f")
