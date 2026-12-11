@@ -1559,75 +1559,79 @@ with tab_graphs:
             st.line_chart(view_df, x="Parsed_Date", y=pwr_cols, use_container_width=True)
     else:
         st.info("No daily lab reports saved yet.")
-
         # TAB 4: GRADE ANALYTICS & CHEMISTRY AUDIT
-    with tab_grades:
-        st.subheader("🏷️ Billet Grade Production & Metallurgy Analytics")
-        heats_all = pd.read_csv(HEATS_HISTORY_FILE) if os.path.exists(HEATS_HISTORY_FILE) else pd.DataFrame()
-        if not heats_all.empty:
-            heats_all["Date"] = heats_all["Date"].apply(normalize_date_str)
-            heats_all["Grade_Category"] = heats_all["grade"].apply(
-                normalize_grade) if "grade" in heats_all.columns else "A36"
-            for col in ["Calc_Heat_Weight", "si_mn", "h_total_unit", "c_pct", "si_pct", "mn_pct", "furnace_temp"]:
-                if col in heats_all.columns:
-                    heats_all[col] = pd.to_numeric(heats_all[col], errors="coerce").fillna(0.0)
-        valid_heats = heats_all.copy() if not heats_all.empty else pd.DataFrame(
-            columns=["Grade_Category", "sr_no", "Calc_Heat_Weight", "si_mn", "h_total_unit", "c_pct", "si_pct",
-                     "mn_pct", "furnace_temp"])
+        with tab_grades:
+            st.subheader("🏷️ Billet Grade Production & Metallurgy Analytics")
+            heats_all = pd.read_csv(HEATS_HISTORY_FILE) if os.path.exists(HEATS_HISTORY_FILE) else pd.DataFrame()
+            if not heats_all.empty:
+                heats_all["Date"] = heats_all["Date"].apply(normalize_date_str)
+                heats_all["Grade_Category"] = heats_all["grade"].apply(
+                    normalize_grade) if "grade" in heats_all.columns else "A36"
+                for col in ["Calc_Heat_Weight", "si_mn", "h_total_unit", "c_pct", "si_pct", "mn_pct", "s_pct", "p_pct",
+                            "furnace_temp"]:
+                    if col in heats_all.columns:
+                        heats_all[col] = pd.to_numeric(heats_all[col], errors="coerce").fillna(0.0)
+                valid_heats = heats_all.copy()
 
-    grade_full = valid_heats.groupby("Grade_Category", as_index=False).agg(
-            Total_Heats=("sr_no", "count"),
-            Total_Tons=("Calc_Heat_Weight", "sum"),
-            Total_SiMn_kg=("si_mn", "sum"),
-            Total_Units=("h_total_unit", "sum"),
-            Avg_C_Pct=("c_pct", "mean"),
-            Avg_Si_Pct=("si_pct", "mean"),
-            Avg_Mn_Pct=("mn_pct", "mean"),
-            Avg_Furnace_Temp=("furnace_temp", "mean"),
-        )
-    total_all_t = float(grade_full["Total_Tons"].sum())
-    grade_full["Share_%"] = (grade_full["Total_Tons"] / total_all_t * 100).round(2) if total_all_t else 0.0
-    grade_full["Units_Per_Ton"] = (grade_full["Total_Units"] / grade_full["Total_Tons"]).round(2)
-    grade_full["SiMn_Per_Ton"] = (grade_full["Total_SiMn_kg"] / grade_full["Total_Tons"]).round(2)
+                grade_full = valid_heats.groupby("Grade_Category", as_index=False).agg(
+                    Total_Heats=("sr_no", "count"),
+                    Total_Tons=("Calc_Heat_Weight", "sum"),
+                    Total_SiMn_kg=("si_mn", "sum"),
+                    Total_Units=("h_total_unit", "sum"),
+                    Avg_C_Pct=("c_pct", "mean"),
+                    Avg_Si_Pct=("si_pct", "mean"),
+                    Avg_Mn_Pct=("mn_pct", "mean"),
+                    Avg_Furnace_Temp=("furnace_temp", "mean"),
+                )
+                total_all_t = float(grade_full["Total_Tons"].sum())
+                grade_full["Share_%"] = (grade_full["Total_Tons"] / total_all_t * 100).round(2) if total_all_t else 0.0
+                grade_full["Units_Per_Ton"] = (grade_full["Total_Units"] / grade_full["Total_Tons"]).round(2)
+                grade_full["SiMn_Per_Ton"] = (grade_full["Total_SiMn_kg"] / grade_full["Total_Tons"]).round(2)
 
-    st.dataframe(grade_full, use_container_width=True, hide_index=True)
+                st.dataframe(grade_full, use_container_width=True, hide_index=True)
 
-    gc1, gc2 = st.columns(2)
-    with gc1:
-        st.markdown("**Total Production by Billet Grade (Tons)**")
-        st.bar_chart(grade_full.set_index("Grade_Category")["Total_Tons"])
-    with gc2:
-        st.markdown("**Average Units / Ton by Billet Grade**")
-        st.bar_chart(grade_full.set_index("Grade_Category")["Units_Per_Ton"])
+                gc1, gc2 = st.columns(2)
+                with gc1:
+                    st.markdown("**Total Production by Billet Grade (Tons)**")
+                    st.bar_chart(grade_full.set_index("Grade_Category")["Total_Tons"])
+                with gc2:
+                    st.markdown("**Average Units / Ton by Billet Grade**")
+                    st.bar_chart(grade_full.set_index("Grade_Category")["Units_Per_Ton"])
 
-    st.markdown("### 🔍 Detailed Grade Inspection")
-    f_col1, f_col2 = st.columns(2)
-    with f_col1:
-        chosen_grade = st.selectbox("Filter by Billet Grade", ["All Grades"] + sorted(heats_all["Grade_Category"].unique().tolist()))
-    with f_col2:
-        heats_all["Date"] = heats_all["Date"].apply(normalize_date_str)
-        chosen_date = st.selectbox("Filter by Date", get_sorted_dates(heats_all["Date"], ["All Dates"]))
+                st.divider()
+                gf1, gf2 = st.columns(2)
+                with gf1:
+                    sel_g = st.selectbox("Select Grade",
+                                         ["All Grades"] + sorted(valid_heats["Grade_Category"].unique().tolist()),
+                                         key="grade_filter_sel")
+                with gf2:
+                    sel_gd = st.selectbox("Filter by Date",
+                                          ["All Dates"] + sorted(valid_heats["Date"].unique().tolist(), reverse=True),
+                                          key="grade_date_sel")
 
-    filtered_heats = heats_all.copy()
-    if chosen_grade != "All Grades":
-        filtered_heats = filtered_heats[filtered_heats["Grade_Category"] == chosen_grade]
-    if chosen_date != "All Dates":
-        filtered_heats = filtered_heats[filtered_heats["Date"].astype(str) == chosen_date]
+                filtered_heats = valid_heats.copy()
+                if sel_g != "All Grades":
+                    filtered_heats = filtered_heats[filtered_heats["Grade_Category"] == sel_g]
+                if sel_gd != "All Dates":
+                    filtered_heats = filtered_heats[filtered_heats["Date"] == sel_gd]
 
-    g_sub1, g_sub2, g_sub3 = st.tabs(["🔥 Heats & Weights", "🧪 Lab Chemistry", "⚡ Power, Stock & Water"])
-    with g_sub1:
-        h_cols = [c for c in ["Date", "sr_no", "Grade_Category", "time_on", "time_off", "total_time", "frequency",
-                              "strand2_pcs_expr", "S2_Total_PCS", "strand2_weight", "S2_Verify",
-                              "strand1_pcs_expr", "S1_Total_PCS", "strand1_weight", "S1_Verify", "Calc_Heat_Weight"] if c in filtered_heats.columns]
-        st.dataframe(filtered_heats[h_cols], use_container_width=True, hide_index=True)
-    with g_sub2:
-        c_cols = [c for c in ["Date", "sr_no", "grade", "Grade_Category", "c_pct", "si_pct", "mn_pct", "p_pct", "s_pct", "cr_pct", "cu_pct", "sn_pct"] if c in filtered_heats.columns]
-        st.dataframe(filtered_heats[c_cols], use_container_width=True, hide_index=True)
-        with g_sub3:
-            u_cols = [c for c in
-                      ["Date", "sr_no", "Grade_Category", "si_mn", "mill_scale", "p_ton_units", "h_total_unit",
-                       "furnace_temp"] if c in filtered_heats.columns]
-            st.dataframe(filtered_heats[u_cols], use_container_width=True, hide_index=True)
+                g_sub1, g_sub2, g_sub3 = st.tabs(
+                    ["📦 Production & Weights", "🧪 Chemistry (C, Si, Mn, P, S)", "⚡ Power, Si-Mn & Temp"])
+                with g_sub1:
+                    p_cols = [c for c in
+                              ["Date", "sr_no", "grade", "Grade_Category", "strand_1", "strand_2", "strand_3",
+                               "Calc_Heat_Weight"] if c in filtered_heats.columns]
+                    st.dataframe(filtered_heats[p_cols], use_container_width=True, hide_index=True)
+                with g_sub2:
+                    c_cols = [c for c in
+                              ["Date", "sr_no", "Grade_Category", "c_pct", "si_pct", "mn_pct", "p_pct", "s_pct"] if
+                              c in filtered_heats.columns]
+                    st.dataframe(filtered_heats[c_cols], use_container_width=True, hide_index=True)
+                with g_sub3:
+                    u_cols = [c for c in
+                              ["Date", "sr_no", "Grade_Category", "si_mn", "mill_scale", "p_ton_units", "h_total_unit",
+                               "furnace_temp"] if c in filtered_heats.columns]
+                    st.dataframe(filtered_heats[u_cols], use_container_width=True, hide_index=True)
 
     # --- CHEMISTRY & SPECTRO OFF-GRADE ALERT LOG (PLANT SPEC SHEET) ---
     st.divider()
