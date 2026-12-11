@@ -1640,128 +1640,128 @@ with tab_graphs:
                            "furnace_temp"] if c in filtered_heats.columns]
                 st.dataframe(filtered_heats[u_cols], use_container_width=True, hide_index=True)
 
-    # --- CHEMISTRY & SPECTRO OFF-GRADE ALERT LOG (PLANT SPEC SHEET) ---
-    st.divider()
-    st.subheader("🧪 Chemistry & Spectro Off-Grade Alert Log")
+        # --- CHEMISTRY & SPECTRO OFF-GRADE ALERT LOG (PLANT SPEC SHEET) ---
+        st.divider()
+        st.subheader("🧪 Chemistry & Spectro Off-Grade Alert Log")
 
-    GRADE_SPECS = {
-        "A36":          {"C": (0.18, 0.22), "Si": (0.25, 0.35), "Mn": (0.65, 0.75), "S": 0.045, "P": 0.040},
-        "Grade 40":     {"C": (0.24, 0.28), "Si": (0.25, 0.35), "Mn": (0.70, 0.80), "S": 0.035, "P": 0.035},
-        "Grade 60":     {"C": (0.28, 0.32), "Si": (0.25, 0.35), "Mn": (1.20, 1.40), "S": 0.035, "P": 0.035},
-        "High Tensile": {"C": (0.18, 0.22), "Si": (0.30, 0.35), "Mn": (1.20, 1.40), "S": 0.035, "P": 0.035},
-        "1030":         {"C": (0.28, 0.34), "Si": (0.25, 0.35), "Mn": (0.65, 0.90), "S": 0.045, "P": 0.040},
-        "1045":         {"C": (0.43, 0.48), "Si": (0.25, 0.35), "Mn": (0.65, 0.90), "S": 0.045, "P": 0.040},
-        "Angles":       {"C": (0.20, 0.28), "Si": (0.25, 0.35), "Mn": (0.65, 0.80), "S": 0.045, "P": 0.040},
-        "Section":      {"C": (0.28, 0.34), "Si": (0.25, 0.35), "Mn": (0.65, 0.90), "S": 0.045, "P": 0.040},
-        "TR":           {"C": (0.00, 0.40), "Si": (0.25, 0.35), "Mn": (0.65, 0.90), "S": 0.045, "P": 0.040},
-        "Rod":          {"C": (0.20, 0.40), "Si": (0.25, 0.35), "Mn": (0.65, 0.90), "S": 0.045, "P": 0.040},
-    }
+        GRADE_SPECS = {
+            "A36":          {"C": (0.18, 0.22), "Si": (0.25, 0.35), "Mn": (0.65, 0.75), "S": 0.045, "P": 0.040},
+            "Grade 40":     {"C": (0.24, 0.28), "Si": (0.25, 0.35), "Mn": (0.70, 0.80), "S": 0.035, "P": 0.035},
+            "Grade 60":     {"C": (0.28, 0.32), "Si": (0.25, 0.35), "Mn": (1.20, 1.40), "S": 0.035, "P": 0.035},
+            "High Tensile": {"C": (0.18, 0.22), "Si": (0.30, 0.35), "Mn": (1.20, 1.40), "S": 0.035, "P": 0.035},
+            "1030":         {"C": (0.28, 0.34), "Si": (0.25, 0.35), "Mn": (0.65, 0.90), "S": 0.045, "P": 0.040},
+            "1045":         {"C": (0.43, 0.48), "Si": (0.25, 0.35), "Mn": (0.65, 0.90), "S": 0.045, "P": 0.040},
+            "Angles":       {"C": (0.20, 0.28), "Si": (0.25, 0.35), "Mn": (0.65, 0.80), "S": 0.045, "P": 0.040},
+            "Section":      {"C": (0.28, 0.34), "Si": (0.25, 0.35), "Mn": (0.65, 0.90), "S": 0.045, "P": 0.040},
+            "TR":           {"C": (0.00, 0.40), "Si": (0.25, 0.35), "Mn": (0.65, 0.90), "S": 0.045, "P": 0.040},
+            "Rod":          {"C": (0.20, 0.40), "Si": (0.25, 0.35), "Mn": (0.65, 0.90), "S": 0.045, "P": 0.040},
+        }
 
-    with st.expander("📋 View Official Steel Grade Compositions Reference Table", expanded=False):
-        ref_rows = [
-            {"Grade / Product": k, "C (%)": f"{v['C'][0]:.2f} - {v['C'][1]:.2f}", "Si (%)": f"{v['Si'][0]:.2f} - {v['Si'][1]:.2f}",
-             "Mn (%)": f"{v['Mn'][0]:.2f} - {v['Mn'][1]:.2f}", "S (Max %)": f"{v['S']:.3f}", "P (Max %)": f"{v['P']:.3f}"}
-            for k, v in GRADE_SPECS.items()
-        ]
-        st.dataframe(pd.DataFrame(ref_rows), use_container_width=True, hide_index=True)
+        with st.expander("📋 View Official Steel Grade Compositions Reference Table", expanded=False):
+            ref_rows = [
+                {"Grade / Product": k, "C (%)": f"{v['C'][0]:.2f} - {v['C'][1]:.2f}", "Si (%)": f"{v['Si'][0]:.2f} - {v['Si'][1]:.2f}",
+                 "Mn (%)": f"{v['Mn'][0]:.2f} - {v['Mn'][1]:.2f}", "S (Max %)": f"{v['S']:.3f}", "P (Max %)": f"{v['P']:.3f}"}
+                for k, v in GRADE_SPECS.items()
+            ]
+            st.dataframe(pd.DataFrame(ref_rows), use_container_width=True, hide_index=True)
 
-    def resolve_grade_spec(raw_grade: str):
-        g = str(raw_grade).strip().upper()
-        if "1045" in g:
-            return "1045", GRADE_SPECS["1045"]
-        if "1030" in g:
-            return "1030", GRADE_SPECS["1030"]
-        if "HIGH" in g or "HT" in g or "TENSILE" in g:
-            return "High Tensile", GRADE_SPECS["High Tensile"]
-        if "60" in g:
-            return "Grade 60", GRADE_SPECS["Grade 60"]
-        if "40" in g:
-            return "Grade 40", GRADE_SPECS["Grade 40"]
-        if "ANGLE" in g:
-            return "Angles", GRADE_SPECS["Angles"]
-        if "SECTION" in g or "GIRDER" in g:
-            return "Section", GRADE_SPECS["Section"]
-        if g == "TR" or "TR " in g or " TR" in g:
-            return "TR", GRADE_SPECS["TR"]
-        if "ROD" in g:
-            return "Rod", GRADE_SPECS["Rod"]
-        return "A36", GRADE_SPECS["A36"]
+        def resolve_grade_spec(raw_grade: str):
+            g = str(raw_grade).strip().upper()
+            if "1045" in g:
+                return "1045", GRADE_SPECS["1045"]
+            if "1030" in g:
+                return "1030", GRADE_SPECS["1030"]
+            if "HIGH" in g or "HT" in g or "TENSILE" in g:
+                return "High Tensile", GRADE_SPECS["High Tensile"]
+            if "60" in g:
+                return "Grade 60", GRADE_SPECS["Grade 60"]
+            if "40" in g:
+                return "Grade 40", GRADE_SPECS["Grade 40"]
+            if "ANGLE" in g:
+                return "Angles", GRADE_SPECS["Angles"]
+            if "SECTION" in g or "GIRDER" in g:
+                return "Section", GRADE_SPECS["Section"]
+            if g == "TR" or "TR " in g or " TR" in g:
+                return "TR", GRADE_SPECS["TR"]
+            if "ROD" in g:
+                return "Rod", GRADE_SPECS["Rod"]
+            return "A36", GRADE_SPECS["A36"]
 
-    heats_all = pd.read_csv(HEATS_HISTORY_FILE) if os.path.exists(HEATS_HISTORY_FILE) else pd.DataFrame()
-    if not heats_all.empty:
-        chem_df = heats_all.copy()
-        for col in ["c_pct", "si_pct", "mn_pct", "s_pct", "p_pct", "Calc_Heat_Weight"]:
-            if col in chem_df.columns:
-                chem_df[col] = pd.to_numeric(chem_df[col], errors="coerce").fillna(0.0)
+        heats_all = pd.read_csv(HEATS_HISTORY_FILE) if os.path.exists(HEATS_HISTORY_FILE) else pd.DataFrame()
+        if not heats_all.empty:
+            chem_df = heats_all.copy()
+            for col in ["c_pct", "si_pct", "mn_pct", "s_pct", "p_pct", "Calc_Heat_Weight"]:
+                if col in chem_df.columns:
+                    chem_df[col] = pd.to_numeric(chem_df[col], errors="coerce").fillna(0.0)
 
-        chem_df = chem_df[(chem_df.get("c_pct", 0) > 0) | (chem_df.get("mn_pct", 0) > 0)].copy()
+            chem_df = chem_df[(chem_df.get("c_pct", 0) > 0) | (chem_df.get("mn_pct", 0) > 0)].copy()
 
-        def audit_heat_chemistry(row):
-            raw_g = row.get("grade") or row.get("Grade_Category") or "A36"
-            matched_name, spec = resolve_grade_spec(raw_g)
-            c_val = float(row.get("c_pct", 0))
-            si_val = float(row.get("si_pct", 0))
-            mn_val = float(row.get("mn_pct", 0))
-            s_val = float(row.get("s_pct", 0))
-            p_val = float(row.get("p_pct", 0))
-            wt_kg = float(row.get("Calc_Heat_Weight", 0)) * 1000.0
+            def audit_heat_chemistry(row):
+                raw_g = row.get("grade") or row.get("Grade_Category") or "A36"
+                matched_name, spec = resolve_grade_spec(raw_g)
+                c_val = float(row.get("c_pct", 0))
+                si_val = float(row.get("si_pct", 0))
+                mn_val = float(row.get("mn_pct", 0))
+                s_val = float(row.get("s_pct", 0))
+                p_val = float(row.get("p_pct", 0))
+                wt_kg = float(row.get("Calc_Heat_Weight", 0)) * 1000.0
 
-            issues = []
-            excess_simn_kg = 0.0
+                issues = []
+                excess_simn_kg = 0.0
 
-            if c_val > 0:
-                if c_val < spec["C"][0]:
-                    issues.append(f"Low C ({c_val:.3f} < {spec['C'][0]:.2f})")
-                elif c_val > spec["C"][1]:
-                    issues.append(f"High C ({c_val:.3f} > {spec['C'][1]:.2f})")
-            if si_val > 0:
-                if si_val < spec["Si"][0]:
-                    issues.append(f"Low Si ({si_val:.3f} < {spec['Si'][0]:.2f})")
-                elif si_val > spec["Si"][1]:
-                    issues.append(f"High Si ({si_val:.3f} > {spec['Si'][1]:.2f})")
-            if mn_val > 0:
-                if mn_val < spec["Mn"][0]:
-                    issues.append(f"Low Mn ({mn_val:.3f} < {spec['Mn'][0]:.2f})")
-                elif mn_val > spec["Mn"][1]:
-                    issues.append(f"High Mn ({mn_val:.3f} > {spec['Mn'][1]:.2f})")
-                    excess_simn_kg = ((mn_val - spec["Mn"][1]) / 100.0 * wt_kg) / 0.65
-            if s_val > spec["S"]:
-                issues.append(f"High S ({s_val:.3f} > {spec['S']:.3f})")
-            if p_val > spec["P"]:
-                issues.append(f"High P ({p_val:.3f} > {spec['P']:.3f})")
+                if c_val > 0:
+                    if c_val < spec["C"][0]:
+                        issues.append(f"Low C ({c_val:.3f} < {spec['C'][0]:.2f})")
+                    elif c_val > spec["C"][1]:
+                        issues.append(f"High C ({c_val:.3f} > {spec['C'][1]:.2f})")
+                if si_val > 0:
+                    if si_val < spec["Si"][0]:
+                        issues.append(f"Low Si ({si_val:.3f} < {spec['Si'][0]:.2f})")
+                    elif si_val > spec["Si"][1]:
+                        issues.append(f"High Si ({si_val:.3f} > {spec['Si'][1]:.2f})")
+                if mn_val > 0:
+                    if mn_val < spec["Mn"][0]:
+                        issues.append(f"Low Mn ({mn_val:.3f} < {spec['Mn'][0]:.2f})")
+                    elif mn_val > spec["Mn"][1]:
+                        issues.append(f"High Mn ({mn_val:.3f} > {spec['Mn'][1]:.2f})")
+                        excess_simn_kg = ((mn_val - spec["Mn"][1]) / 100.0 * wt_kg) / 0.65
+                if s_val > spec["S"]:
+                    issues.append(f"High S ({s_val:.3f} > {spec['S']:.3f})")
+                if p_val > spec["P"]:
+                    issues.append(f"High P ({p_val:.3f} > {spec['P']:.3f})")
 
-            status = "⚠️ Off-Grade" if issues else "✅ In-Spec"
-            detail = " | ".join(issues) if issues else "Within Target Spec"
-            return pd.Series([matched_name, status, detail, round(excess_simn_kg, 1)])
+                status = "⚠️ Off-Grade" if issues else "✅ In-Spec"
+                detail = " | ".join(issues) if issues else "Within Target Spec"
+                return pd.Series([matched_name, status, detail, round(excess_simn_kg, 1)])
 
 
-        if not chem_df.empty:
-            chem_df[["Matched_Spec", "Spec_Status", "Deviation_Details", "Excess_SiMn_kg"]] = chem_df.apply(
-                audit_heat_chemistry, axis=1)
+            if not chem_df.empty:
+                chem_df[["Matched_Spec", "Spec_Status", "Deviation_Details", "Excess_SiMn_kg"]] = chem_df.apply(
+                    audit_heat_chemistry, axis=1)
 
-            tot_aud = len(chem_df)
-            off_cnt = int((chem_df["Spec_Status"] == "⚠️ Off-Grade").sum())
-            pass_pct = ((tot_aud - off_cnt) / tot_aud * 100.0) if tot_aud > 0 else 100.0
+                tot_aud = len(chem_df)
+                off_cnt = int((chem_df["Spec_Status"] == "⚠️ Off-Grade").sum())
+                pass_pct = ((tot_aud - off_cnt) / tot_aud * 100.0) if tot_aud > 0 else 100.0
 
-            ck1, ck2, ck3 = st.columns(3)
-            ck1.metric("Heats Audited", f"{tot_aud}")
-            ck2.metric("In-Spec Pass Rate", f"{pass_pct:.1f}%")
-            ck3.metric("Off-Grade Alerts", f"{off_cnt}")
+                ck1, ck2, ck3 = st.columns(3)
+                ck1.metric("Heats Audited", f"{tot_aud}")
+                ck2.metric("In-Spec Pass Rate", f"{pass_pct:.1f}%")
+                ck3.metric("Off-Grade Alerts", f"{off_cnt}")
 
-            view_mode = st.radio(
-                "Filter Chemistry Audit",
-                ["⚠️ Off-Grade Alerts Only", "All Audited Heats"],
-                horizontal=True,
-                key="chem_alert_filter"
-            )
-            disp_chem = chem_df[
-                chem_df["Spec_Status"] == "⚠️ Off-Grade"] if view_mode == "⚠️ Off-Grade Alerts Only" else chem_df
-            chem_cols = [c for c in
-                         ["Date", "sr_no", "grade", "Matched_Spec", "Spec_Status", "Deviation_Details", "c_pct",
-                          "si_pct", "mn_pct", "s_pct", "p_pct"] if c in disp_chem.columns]
-            st.dataframe(disp_chem[chem_cols], use_container_width=True, hide_index=True)
+                view_mode = st.radio(
+                    "Filter Chemistry Audit",
+                    ["⚠️ Off-Grade Alerts Only", "All Audited Heats"],
+                    horizontal=True,
+                    key="chem_alert_filter"
+                )
+                disp_chem = chem_df[
+                    chem_df["Spec_Status"] == "⚠️ Off-Grade"] if view_mode == "⚠️ Off-Grade Alerts Only" else chem_df
+                chem_cols = [c for c in
+                             ["Date", "sr_no", "grade", "Matched_Spec", "Spec_Status", "Deviation_Details", "c_pct",
+                              "si_pct", "mn_pct", "s_pct", "p_pct"] if c in disp_chem.columns]
+                st.dataframe(disp_chem[chem_cols], use_container_width=True, hide_index=True)
 
-            st.info("No spectro chemistry values (c_pct, si_pct, mn_pct, s_pct, p_pct) found in saved heats yet.")
+                st.info("No spectro chemistry values (c_pct, si_pct, mn_pct, s_pct, p_pct) found in saved heats yet.")
 
 ## TAB 5: ALLOY & RAW MATERIAL STOCK LEDGER
 with tab_stock:
