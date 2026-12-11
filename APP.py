@@ -2298,31 +2298,49 @@ with tab_store:
                     view_si["item_urdu"].astype(str).str.lower().str.contains(q, na=False)
                     ]
 
-            clean_cols = [c for c in [
-                "Department", "item_english", "item_urdu",
-                "opening_qty", "received_qty", "consumed_qty",
-                "closing_qty", "rate", "closing_amount", "Low_Stock"
-            ] if c in view_si.columns]
             pretty_names = {
                 "item_english": "Item (English)",
                 "item_urdu": "Item (Urdu)",
                 "opening_qty": "Opening Qty",
                 "received_qty": "Received",
-                "consumed_qty": "Consumed",
+                "consumed_qty": "Consumed Qty",
                 "closing_qty": "Closing Stock",
                 "rate": "Rate (Rs)",
                 "closing_amount": "Closing Value (Rs)",
                 "Low_Stock": "Reorder Alert"
             }
-            st.dataframe(view_si[clean_cols].rename(columns=pretty_names), use_container_width=True, hide_index=True)
+
+            op_s = pd.to_numeric(view_si.get("opening_qty", 0), errors="coerce").fillna(0)
+            rc_s = pd.to_numeric(view_si.get("received_qty", 0), errors="coerce").fillna(0)
+            cl_s = pd.to_numeric(view_si.get("closing_qty", 0), errors="coerce").fillna(0)
+            cs_s = pd.to_numeric(view_si.get("consumed_qty", 0), errors="coerce").fillna(0)
+
+            inv_mask = (op_s > 0) | (rc_s > 0) | (cl_s > 0)
+            cons_mask = (cs_s > 0) & (~inv_mask)
+
+            inv_df = view_si[inv_mask].copy()
+            cons_df = view_si[cons_mask].copy()
+
+            inv_cols = [c for c in ["Department", "item_english", "item_urdu", "opening_qty", "received_qty", "consumed_qty", "closing_qty", "rate", "closing_amount", "Low_Stock"] if c in inv_df.columns]
+            cons_cols = [c for c in ["Department", "item_english", "item_urdu", "consumed_qty", "rate", "closing_amount"] if c in cons_df.columns]
+
+            st.markdown(f"#### 📦 Store & Spare Parts Inventory ({len(inv_df)} stocked items)")
+            st.dataframe(inv_df[inv_cols].rename(columns=pretty_names), use_container_width=True, hide_index=True)
+
+            st.divider()
+            st.markdown(f"#### 🔥 Store Consumed / Expense Items ({len(cons_df)} issued items)")
+            st.dataframe(
+                cons_df[cons_cols].rename(columns={**pretty_names, "closing_amount": "Expense Amount (Rs)"}),
+                use_container_width=True,
+                hide_index=True,
+            )
 
             store_xl = io.BytesIO()
             with pd.ExcelWriter(store_xl, engine="openpyxl") as writer:
                 dept_clean.to_excel(writer, index=False, sheet_name="Departments")
-                view_si[clean_cols].rename(columns=pretty_names).to_excel(writer, index=False, sheet_name="Store Items")
-                view_si[view_si["Low_Stock"] == True][clean_cols].rename(columns=pretty_names).to_excel(writer,
-                                                                                                        index=False,
-                                                                                                        sheet_name="Reorder List")
+                inv_df[inv_cols].rename(columns=pretty_names).to_excel(writer, index=False, sheet_name="Inventory")
+                cons_df[cons_cols].rename(columns={**pretty_names, "closing_amount": "Expense Amount (Rs)"}).to_excel(writer, index=False, sheet_name="Consumed")
+                inv_df[inv_df["Low_Stock"] == True][inv_cols].rename(columns=pretty_names).to_excel(writer, index=False, sheet_name="Reorder List")
             st.download_button(
                 "📥 Download Clean Bilingual Store Inventory Excel",
                 data=store_xl.getvalue(),
