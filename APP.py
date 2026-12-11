@@ -705,10 +705,15 @@ def extract_store_page(client, image: Image.Image) -> MasterStoreReport:
 import gspread
 from google.oauth2.service_account import Credentials
 
+ASECURITY_LOG_FILE = "security_gate_log.csv"
+
+SECURITY_LOG_FILE = "security_gate_log.csv"
+
 ALL_CSV_TABLES = [
     DAILY_HISTORY_FILE, HEATS_HISTORY_FILE, STOCK_LEDGER_FILE,
     SCRAP_DAILY_FILE, SCRAP_VEHICLES_FILE, COMMERCIAL_DAILY_FILE,
-    BILLET_DISPATCH_FILE, STORE_ITEMS_FILE, STORE_SUMMARY_FILE
+    BILLET_DISPATCH_FILE, STORE_ITEMS_FILE, STORE_SUMMARY_FILE,
+    SECURITY_LOG_FILE,
 ]
 
 def get_gsheet_client():
@@ -866,10 +871,11 @@ with st.sidebar:
         st.toast("All dates normalized and duplicates removed!", icon="✅")
         st.rerun()
 
-tab_home, tab_graphs, tab_single, tab_bulk, tab_grades, tab_stock, tab_scrap, tab_comm, tab_store, tab_cost = st.tabs([
+tab_home, tab_graphs, tab_single, tab_bulk, tab_grades, tab_stock, tab_scrap, tab_comm, tab_store, tab_cost, tab_gate = st.tabs([
     "🏠 Plant Overview", "📈 Trends & Graphs", "📄 Single Day Lab", "📂 Bulk Lab (100+)",
-    "🏷️ Grade Analytics", "🪨 Alloy Stock", "🏗️ Scrap Ledger", "📊 Commercial & Dispatch", "🧰 Store Inventory", "💰 Billet Cost Sheet"
+    "🏷️ Grade Analytics", "🪨 Alloy Stock", "🏗️ Scrap Ledger", "📊 Commercial & Dispatch", "🧰 Store Inventory", "💰 Billet Cost Sheet", "🚧 Gate Security"
 ])
+
 
 
 # TAB 0: EXECUTIVE OPENING DASHBOARD (CLEAN EXECUTIVE CARD LAYOUT)
@@ -2384,3 +2390,4 @@ with tab_store:
                 )
             else:
                 st.info("No scrap vehicle records saved yet.")
+
