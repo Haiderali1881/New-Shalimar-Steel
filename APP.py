@@ -2316,7 +2316,7 @@ with tab_store:
             cs_s = pd.to_numeric(view_si.get("consumed_qty", 0), errors="coerce").fillna(0)
 
             inv_mask = (op_s > 0) | (rc_s > 0) | (cl_s > 0)
-            cons_mask = (cs_s > 0) & (~inv_mask)
+            cons_mask = (cs_s > 0)
 
             inv_df = view_si[inv_mask].copy()
             cons_df = view_si[cons_mask].copy()
@@ -2328,12 +2328,56 @@ with tab_store:
             st.dataframe(inv_df[inv_cols].rename(columns=pretty_names), use_container_width=True, hide_index=True)
 
             st.divider()
-            st.markdown(f"#### 🔥 Store Consumed / Expense Items ({len(cons_df)} issued items)")
-            st.dataframe(
-                cons_df[cons_cols].rename(columns={**pretty_names, "closing_amount": "Expense Amount (Rs)"}),
-                use_container_width=True,
-                hide_index=True,
-            )
+            st.markdown("### 🔥 Daily Store Consumption Ledger")
+
+            # Build unified daily consumption from both Store Reports (consumed_qty > 0) and Awais WhatsApp log
+            daily_rows = []
+            if not cons_df.empty:
+                for _, r in cons_df.iterrows():
+                    amt_val = pd.to_numeric(r.get("closing_amount", 0), errors="coerce")
+                    if pd.isna(amt_val) or amt_val == 0:
+                        amt_val = pd.to_numeric(r.get("consumed_qty", 0), errors="coerce") * pd.to_numeric(r.get("rate", 0), errors="coerce")
+                    daily_rows.append({
+                        "Date": str(r.get("report_date", r.get("Date", "Uploaded Report"))).strip(),
+                        "Department": str(r.get("Department", "General")).strip(),
+                        "Item (English)": str(r.get("item_english", "")).strip(),
+                        "Item (Urdu)": str(r.get("item_urdu", "")).strip(),
+                        "Consumed Qty": pd.to_numeric(r.get("consumed_qty", 0), errors="coerce") or 0,
+                        "Unit": str(r.get("unit", "")).strip(),
+                        "Amount (Rs)": round(float(amt_val or 0), 2),
+                        "Source": "Store Report Upload",
+                    })
+
+            wa_c = load_csv(STORE_CONSUMPTION_FILE)
+            if not wa_c.empty:
+                for _, r in wa_c.iterrows():
+                    amt_val = pd.to_numeric(str(r.get("Amount_Rs", 0)).replace(",", "").strip(), errors="coerce")
+                    daily_rows.append({
+                        "Date": str(r.get("Date", "")).strip(),
+                        "Department": "Store Register",
+                        "Item (English)": str(r.get("Item_Name", "")).strip(),
+                        "Item (Urdu)": "",
+                        "Consumed Qty": pd.to_numeric(r.get("Quantity", 0), errors="coerce") or 0,
+                        "Unit": str(r.get("Unit", "")).strip(),
+                        "Amount (Rs)": round(float(amt_val or 0), 2),
+                        "Source": "Awais WhatsApp",
+                    })
+
+            daily_cons_df = pd.DataFrame(daily_rows)
+
+            if not daily_cons_df.empty:
+                c_dates = ["All Dates"] + sorted([d for d in daily_cons_df["Date"].unique() if d and d != "nan"], reverse=True)
+                sel_c_date = st.selectbox("Filter Daily Consumption by Date", c_dates, key="daily_cons_date_sel")
+                disp_cons = daily_cons_df if sel_c_date == "All Dates" else daily_cons_df[daily_cons_df["Date"] == sel_c_date]
+
+                dc1, dc2, dc3 = st.columns(3)
+                dc1.metric("📅 Date", sel_c_date)
+                dc2.metric("🧾 Consumed Line Items", f"{len(disp_cons)} items")
+                dc3.metric("💸 Total Consumption Expense", f"Rs {disp_cons['Amount (Rs)'].sum():,.0f}")
+
+                st.dataframe(disp_cons, use_container_width=True, hide_index=True)
+            else:
+                st.info("No daily consumption items recorded yet. Upload a Store Expense Register page or send one via Awais on WhatsApp.")
 
             store_xl = io.BytesIO()
             with pd.ExcelWriter(store_xl, engine="openpyxl") as writer:
