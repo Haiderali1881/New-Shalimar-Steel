@@ -1560,7 +1560,22 @@ with tab_graphs:
     else:
         st.info("No daily lab reports saved yet.")
 
-        grade_full = valid_heats.groupby("Grade_Category", as_index=False).agg(
+        # TAB 4: GRADE ANALYTICS & CHEMISTRY AUDIT
+    with tab_grades:
+        st.subheader("🏷️ Billet Grade Production & Metallurgy Analytics")
+        heats_all = pd.read_csv(HEATS_HISTORY_FILE) if os.path.exists(HEATS_HISTORY_FILE) else pd.DataFrame()
+        if not heats_all.empty:
+            heats_all["Date"] = heats_all["Date"].apply(normalize_date_str)
+            heats_all["Grade_Category"] = heats_all["grade"].apply(
+                normalize_grade) if "grade" in heats_all.columns else "A36"
+            for col in ["Calc_Heat_Weight", "si_mn", "h_total_unit", "c_pct", "si_pct", "mn_pct", "furnace_temp"]:
+                if col in heats_all.columns:
+                    heats_all[col] = pd.to_numeric(heats_all[col], errors="coerce").fillna(0.0)
+        valid_heats = heats_all.copy() if not heats_all.empty else pd.DataFrame(
+            columns=["Grade_Category", "sr_no", "Calc_Heat_Weight", "si_mn", "h_total_unit", "c_pct", "si_pct",
+                     "mn_pct", "furnace_temp"])
+
+    grade_full = valid_heats.groupby("Grade_Category", as_index=False).agg(
             Total_Heats=("sr_no", "count"),
             Total_Tons=("Calc_Heat_Weight", "sum"),
             Total_SiMn_kg=("si_mn", "sum"),
