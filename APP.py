@@ -2426,6 +2426,7 @@ with tab_store:
         else:
             st.info("No daily consumption items recorded yet. Upload a Store Expense Register page or send one via Awais on WhatsApp.")
 
+        cons_cols = [c for c in ["Department", "item_english", "item_urdu", "consumed_qty", "rate", "closing_amount"] if c in cons_df.columns]
         store_xl = io.BytesIO()
         with pd.ExcelWriter(store_xl, engine="openpyxl") as writer:
             dept_clean.to_excel(writer, index=False, sheet_name="Departments")
