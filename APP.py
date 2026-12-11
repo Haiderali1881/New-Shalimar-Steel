@@ -2601,26 +2601,3 @@ with tab_gate:
                     hide_index=True,
                 )
 
-
-            def _classify_gate_row(row):
-    """Classify a security_gate_log row as 'Employee' or 'Vehicle' using Summary, Media_Type, and Vehicle_No."""
-    summary = str(row.get("Summary", "")).lower()
-    media = str(row.get("Media_Type", "")).lower()
-    ident = str(row.get("Vehicle_No", "")).strip()
-    mat = str(row.get("Material", "")).lower()
-
-    # Explicit tags from updated Code.gs
-    if summary.startswith("employee") or "photo + voice" in summary or "unidentified staff" in ident.lower():
-        return "Employee"
-    if any(k in mat for k in ["guard", "supervisor", "operator", "staff", "admin", "manager", "worker", "helper", "fitter", "electrician"]):
-        return "Employee"
-    if any(k in summary for k in ["vehicle", "truck", "trolley", "trailer", "loader", "scrap", "billet", "gate pass", "weighbridge"]):
-        return "Vehicle"
-    # Pakistani vehicle registration pattern (e.g., LEA-1234, LZB 2985, KHI-992)
-    if re.match(r"^[A-Za-z]{2,4}[\s\-]?\d{2,4}$", ident):
-        return "Vehicle"
-    # Portrait photos / voice notes without vehicle plates default to Employee attendance
-    if any(k in media for k in ["photo", "voice"]):
-        return "Employee"
-    return "Vehicle" if ident else "Employee"
-
