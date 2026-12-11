@@ -1559,7 +1559,8 @@ with tab_graphs:
             st.line_chart(view_df, x="Parsed_Date", y=pwr_cols, use_container_width=True)
     else:
         st.info("No daily lab reports saved yet.")
-        # TAB 4: GRADE ANALYTICS & CHEMISTRY AUDIT
+
+    # TAB 4: GRADE ANALYTICS & CHEMISTRY AUDIT
         with tab_grades:
             st.subheader("🏷️ Billet Grade Production & Metallurgy Analytics")
             heats_all = pd.read_csv(HEATS_HISTORY_FILE) if os.path.exists(HEATS_HISTORY_FILE) else pd.DataFrame()
