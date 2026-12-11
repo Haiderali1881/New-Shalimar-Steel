@@ -1575,7 +1575,7 @@ with tab_graphs:
                         "furnace_temp"]:
                 if col in heats_all.columns:
                     heats_all[col] = pd.to_numeric(heats_all[col], errors="coerce").fillna(0.0)
-            valid_heats = heats_all.copy()
+            valid_heats = heats_all[heats_all["Calc_Heat_Weight"] > 0].copy()
 
             grade_full = valid_heats.groupby("Grade_Category", as_index=False).agg(
                 Total_Heats=("sr_no", "count"),
@@ -1589,8 +1589,11 @@ with tab_graphs:
             )
             total_all_t = float(grade_full["Total_Tons"].sum())
             grade_full["Share_%"] = (grade_full["Total_Tons"] / total_all_t * 100).round(2) if total_all_t else 0.0
-            grade_full["Units_Per_Ton"] = (grade_full["Total_Units"] / grade_full["Total_Tons"]).round(2)
-            grade_full["SiMn_Per_Ton"] = (grade_full["Total_SiMn_kg"] / grade_full["Total_Tons"]).round(2)
+            grade_full["Units_Per_Ton"] = np.where(grade_full["Total_Tons"] > 0,
+                                                   (grade_full["Total_Units"] / grade_full["Total_Tons"]).round(2), 0.0)
+            grade_full["SiMn_Per_Ton"] = np.where(grade_full["Total_Tons"] > 0,
+                                                  (grade_full["Total_SiMn_kg"] / grade_full["Total_Tons"]).round(2),
+                                                  0.0)
 
             st.dataframe(grade_full, use_container_width=True, hide_index=True)
 
