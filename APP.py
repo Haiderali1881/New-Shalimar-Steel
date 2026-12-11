@@ -2269,27 +2269,38 @@ with tab_store:
         else:
             si_df["Department"] = "General"
 
-        # Smart low-stock detection (true low stock: closing_qty <= 5 or flagged order with low qty)
-        si_df["Low_Stock"] = si_df["closing_qty"] <= 5
+        # Smart low-stock detection
+        si_df["Low_Stock"] = pd.to_numeric(si_df["closing_qty"], errors="coerce").fillna(0) <= 5
 
-        tot_close_val = float(si_df["closing_amount"].sum()) if "closing_amount" in si_df.columns else 0.0
-        tot_rec_val = float(si_df["received_amount"].sum()) if "received_amount" in si_df.columns else 0.0
-        tot_cons_val = float(si_df["consumed_amount"].sum()) if "consumed_amount" in si_df.columns else 0.0
-        low_stock_cnt = int(si_df["Low_Stock"].sum())
+        # Top Section Date Selector (Controls Store KPI Cards, Dept Chart & Stocked Inventory ONLY)
+        inv_date_col = "report_date" if "report_date" in si_df.columns else ("Date" if "Date" in si_df.columns else None)
+        if inv_date_col:
+            inv_dates = sort_date_strings(si_df[inv_date_col].tolist(), ["All Dates"])
+            sel_inv_date = st.selectbox("📅 Filter Store Inventory & Department Valuation by Date", inv_dates, key="inv_date_sel")
+            inv_scope_df = si_df.copy() if sel_inv_date == "All Dates" else si_df[si_df[inv_date_col].apply(normalize_date_str) == sel_inv_date].copy()
+        else:
+            sel_inv_date = "All Dates"
+            inv_scope_df = si_df.copy()
+
+        tot_close_val = float(pd.to_numeric(inv_scope_df["closing_amount"], errors="coerce").fillna(0).sum()) if "closing_amount" in inv_scope_df.columns else 0.0
+        tot_rec_val = float(pd.to_numeric(inv_scope_df["received_amount"], errors="coerce").fillna(0).sum()) if "received_amount" in inv_scope_df.columns else 0.0
+        tot_cons_val = float(pd.to_numeric(inv_scope_df["consumed_amount"], errors="coerce").fillna(0).sum()) if "consumed_amount" in inv_scope_df.columns else 0.0
+        low_stock_cnt = int(inv_scope_df["Low_Stock"].sum())
 
         s1, s2, s3, s4 = st.columns(4)
-        s1.metric("Total Store Items", f"{len(si_df):,}")
+        s1.metric("Total Store Items", f"{len(inv_scope_df):,}")
         s2.metric("Closing Stock Value", f"Rs {tot_close_val:,.0f}")
         s3.metric("Period Consumed Value", f"Rs {tot_cons_val:,.0f}", f"Received: Rs {tot_rec_val:,.0f}")
         s4.metric("🚨 Critical Low Stock (≤ 5 Qty)", f"{low_stock_cnt:,} Items")
 
         st.divider()
 
-        # Clean Deduplicated Department Summary + Visual Chart
+        # Department Valuation (Updates dynamically with selected Inventory Date)
         d_col1, d_col2 = st.columns([3, 2])
         with d_col1:
             st.markdown("### 🏢 Department Stock Valuation")
-            if not sd_dept.empty:
+            use_sd = (not sd_dept.empty) and (sel_inv_date == "All Dates")
+            if use_sd:
                 sd_dept["Department"] = sd_dept["department_urdu"].apply(clean_store_cat)
                 official_6 = ["Refractory", "Mechanical", "Electric", "Oil & Lubricants", "Chemical", "General"]
                 sd_dept = sd_dept[
@@ -2298,9 +2309,8 @@ with tab_store:
                 dept_clean = sd_dept[["Department", "department_urdu", "qty", "amount"]].rename(
                     columns={"department_urdu": "Urdu", "qty": "Total Qty", "amount": "Valuation (Rs)"}
                 ).sort_values("Valuation (Rs)", ascending=False)
-
             else:
-                dept_clean = si_df.groupby("Department", as_index=False).agg(
+                dept_clean = inv_scope_df.groupby("Department", as_index=False).agg(
                     Items=("item_english", "count"),
                     Total_Qty=("closing_qty", "sum"),
                     Valuation_Rs=("closing_amount", "sum")
@@ -2310,35 +2320,27 @@ with tab_store:
         with d_col2:
             st.markdown("### 📊 Value by Department")
             val_col = "Valuation (Rs)" if "Valuation (Rs)" in dept_clean.columns else "Valuation_Rs"
-            st.bar_chart(dept_clean.set_index("Department")[val_col], height=240)
+            if not dept_clean.empty:
+                st.bar_chart(dept_clean.set_index("Department")[val_col], height=240)
 
         st.divider()
 
-        # 1. STORE & SPARE PARTS INVENTORY (Own Search, Dept, Low Stock & Date Filter)
+        # 1. STORE & SPARE PARTS INVENTORY TABLE
         st.markdown("### 🔍 Store & Spare Parts Inventory")
-        f_s1, f_s2, f_s3, f_s4 = st.columns([2, 1.2, 1.2, 1])
+        f_s1, f_s2, f_s3 = st.columns([2, 1.2, 1])
         with f_s1:
             search_q = st.text_input("Search Item (English or Urdu)", key="store_search")
         with f_s2:
-            dept_opts = ["All Departments"] + sorted(si_df["Department"].unique().tolist())
+            dept_opts = ["All Departments"] + sorted(inv_scope_df["Department"].unique().tolist())
             sel_dept = st.selectbox("Filter by Department", dept_opts, key="store_dept_filter")
         with f_s3:
-            inv_date_col = "report_date" if "report_date" in si_df.columns else ("Date" if "Date" in si_df.columns else None)
-            if inv_date_col:
-                inv_dates = sort_date_strings(si_df[inv_date_col].tolist(), ["All Dates"])
-                sel_inv_date = st.selectbox("Inventory Report Date", inv_dates, key="inv_date_sel")
-            else:
-                sel_inv_date = "All Dates"
-        with f_s4:
             st.write("")
             st.write("")
             only_orders = st.checkbox("🚨 Low Stock (≤ 5)", value=False, key="store_order_only")
 
-        view_si = si_df.copy()
+        view_si = inv_scope_df.copy()
         if sel_dept != "All Departments":
             view_si = view_si[view_si["Department"] == sel_dept]
-        if inv_date_col and sel_inv_date != "All Dates":
-            view_si = view_si[view_si[inv_date_col].apply(normalize_date_str) == sel_inv_date]
         if only_orders:
             view_si = view_si[view_si["Low_Stock"] == True]
         if search_q:
@@ -2372,7 +2374,7 @@ with tab_store:
 
         st.divider()
 
-        # 2. DAILY STORE CONSUMPTION LEDGER (Completely Independent Date Dropdown & Filters)
+        # 2. DAILY STORE CONSUMPTION LEDGER (Completely Independent Date Dropdown & KPI Cards)
         st.markdown("### 🔥 Daily Store Consumption Ledger")
         full_cs = pd.to_numeric(si_df.get("consumed_qty", 0), errors="coerce").fillna(0)
         cons_df = si_df[full_cs > 0].copy()
@@ -2415,12 +2417,13 @@ with tab_store:
         if not daily_cons_df.empty:
             c_dates = sort_date_strings(daily_cons_df["Date"].tolist(), ["All Dates"])
             sel_c_date = st.selectbox("Filter Daily Consumption by Date", c_dates, key="daily_cons_date_sel")
-            disp_cons = daily_cons_df if sel_c_date == "All Dates" else daily_cons_df[daily_cons_df["Date"] == sel_c_date]
+            disp_cons = daily_cons_df.copy() if sel_c_date == "All Dates" else daily_cons_df[daily_cons_df["Date"] == sel_c_date].copy()
 
-            dc1, dc2, dc3 = st.columns(3)
-            dc1.metric("📅 Consumption Date", sel_c_date)
-            dc2.metric("🧾 Consumed Line Items", f"{len(disp_cons)} items")
-            dc3.metric("💸 Total Consumption Expense", f"Rs {disp_cons['Amount (Rs)'].sum():,.0f}")
+            dc1, dc2, dc3, dc4 = st.columns(4)
+            dc1.metric("📅 Selected Date", sel_c_date)
+            dc2.metric("🧾 Consumed Items", f"{len(disp_cons):,} items")
+            dc3.metric("📦 Total Qty Consumed", f"{pd.to_numeric(disp_cons['Consumed Qty'], errors='coerce').fillna(0).sum():,.1f}")
+            dc4.metric("💸 Total Consumption Expense", f"Rs {pd.to_numeric(disp_cons['Amount (Rs)'], errors='coerce').fillna(0).sum():,.0f}")
 
             st.dataframe(disp_cons, use_container_width=True, hide_index=True)
         else:
