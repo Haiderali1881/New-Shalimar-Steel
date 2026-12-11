@@ -826,7 +826,11 @@ with st.sidebar:
             if push_all_to_gsheets():
                 st.toast("All data synced to Google Sheets!", icon="☁️")
             else:
-                st.error("Could not connect to Google Sheets. Check secrets & sheet sharing.")
+        st.error("Could not connect to Google Sheets. Check secrets & sheet sharing.")
+        if st.button("📥 Pull Latest from Google Sheets", use_container_width=True):
+            st.session_state["gsheet_pulled"] = False
+            sync_from_gsheets_once()
+            st.rerun()
 
     solar_tariff_pkr = st.number_input("☀️ Industrial Power Rate (Rs/Unit)", min_value=0.0, value=45.0, step=1.0)
     simn_rate_pkr = st.number_input("Si-Mn Rate (Rs/kg)", min_value=0.0, value=310.0, step=5.0)
