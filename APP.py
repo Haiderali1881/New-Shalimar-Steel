@@ -1929,9 +1929,7 @@ with tab_scrap:
         with st.expander(f"📲 Live WhatsApp Scrap Receipts ({len(wa_scrap)} entries)", expanded=True):
             st.dataframe(wa_scrap.iloc[::-1], use_container_width=True, hide_index=True)
 
-    sc_mode1, sc_mode2 = st.tabs(["📸 Upload Scrap In Report Photo(s)", "📊 Scrap Yard Ledger & Reconciliation"])
-
-    with sc_mode1:
+    with st.expander("📸 Upload Daily Scrap In Report Photo(s)", expanded=True):
         sc_files = st.file_uploader(
             "Upload Daily Scrap In Report Photo(s) — Single or Multiple",
             type=["jpg", "jpeg", "png"],
@@ -1996,71 +1994,70 @@ with tab_scrap:
                 st.toast(f"Saved Scrap Report for {s_rep.report_date}!", icon="✅")
                 st.rerun()
 
-    with sc_mode2:
-        if os.path.exists(SCRAP_DAILY_FILE) and os.path.exists(SCRAP_VEHICLES_FILE):
-            sd_df = pd.read_csv(SCRAP_DAILY_FILE)
-            sv_df = pd.read_csv(SCRAP_VEHICLES_FILE)
 
-            sd_df["Date"] = sd_df["Date"].apply(normalize_date_str)
-            sv_df["Date"] = sv_df["Date"].apply(normalize_date_str)
+    st.divider()
+    if os.path.exists(SCRAP_DAILY_FILE) and os.path.exists(SCRAP_VEHICLES_FILE):
+        sd_df = pd.read_csv(SCRAP_DAILY_FILE)
+        sv_df = pd.read_csv(SCRAP_VEHICLES_FILE)
 
-            total_scrap_kg = float(sd_df["Total_Scrap_In_kg"].sum())
-            total_vehicles = int(sv_df["sr_no"].count())
+        sd_df["Date"] = sd_df["Date"].apply(normalize_date_str)
+        sv_df["Date"] = sv_df["Date"].apply(normalize_date_str)
 
-            m_sc1, m_sc2 = st.columns(2)
-            m_sc1.metric("Cumulative Scrap Received", f"{total_scrap_kg:,.0f} kg ({total_scrap_kg / 1000:g} T)")
-            m_sc2.metric("Total Incoming Vehicles", f"{total_vehicles:,} Vehicles ({len(sd_df)} Days)")
+        total_scrap_kg = float(sd_df["Total_Scrap_In_kg"].sum())
+        total_vehicles = int(sv_df["sr_no"].count())
 
-            st.divider()
-            st.markdown("### 📅 Inspect Scrap Received by Date")
-            sd_df["Date"] = sd_df["Date"].apply(normalize_date_str)
-            sv_df["Date"] = sv_df["Date"].apply(normalize_date_str)
-            avail_dates = get_sorted_dates(sd_df["Date"], ["All Dates"])
+        m_sc1, m_sc2 = st.columns(2)
+        m_sc1.metric("Cumulative Scrap Received", f"{total_scrap_kg:,.0f} kg ({total_scrap_kg / 1000:g} T)")
+        m_sc2.metric("Total Incoming Vehicles", f"{total_vehicles:,} Vehicles ({len(sd_df)} Days)")
 
-            sel_scrap_date = st.selectbox("Select Date", avail_dates, key="scrap_date_filter")
+        st.divider()
+        st.markdown("### 📅 Inspect Scrap Received by Date")
+        sd_df["Date"] = sd_df["Date"].apply(normalize_date_str)
+        sv_df["Date"] = sv_df["Date"].apply(normalize_date_str)
+        avail_dates = get_sorted_dates(sd_df["Date"], ["All Dates"])
 
-            if sel_scrap_date != "All Dates":
-                day_sum = sd_df[sd_df["Date"] == sel_scrap_date]
-                day_vehs = sv_df[sv_df["Date"] == sel_scrap_date]
+        sel_scrap_date = st.selectbox("Select Date", avail_dates, key="scrap_date_filter")
 
-                d_kg = float(day_vehs["weight_kg"].sum()) if not day_vehs.empty else 0.0
-                d_open = float(day_sum.iloc[0]["Scrap_Opening_Balance_kg"]) if not day_sum.empty else 0.0
-                d_rem = float(day_sum.iloc[0]["Remaining_Balance_kg"]) if not day_sum.empty else (d_open + d_kg)
+        if sel_scrap_date != "All Dates":
+            day_sum = sd_df[sd_df["Date"] == sel_scrap_date]
+            day_vehs = sv_df[sv_df["Date"] == sel_scrap_date]
 
-                dc1, dc2, dc3, dc4 = st.columns(4)
-                dc1.metric("Date Selected", sel_scrap_date)
-                dc2.metric("Scrap Received That Day", f"{d_kg:,.0f} kg ({d_kg / 1000:g} T)")
-                dc3.metric("Vehicles That Day", f"{len(day_vehs)}")
-                dc4.metric("Closing / Available Yard Stock", f"{d_rem:,.0f} kg")
+            d_kg = float(day_vehs["weight_kg"].sum()) if not day_vehs.empty else 0.0
+            d_open = float(day_sum.iloc[0]["Scrap_Opening_Balance_kg"]) if not day_sum.empty else 0.0
+            d_rem = float(day_sum.iloc[0]["Remaining_Balance_kg"]) if not day_sum.empty else (d_open + d_kg)
 
-                st.markdown(f"#### 🚚 Incoming Scrap Vehicles & Items on {sel_scrap_date} (Urdu + English)")
-                st.dataframe(day_vehs, use_container_width=True, hide_index=True)
-            else:
-                st.markdown("#### Daily Scrap In Summary")
-                st.dataframe(sd_df, use_container_width=True, hide_index=True)
-                st.markdown("#### All Incoming Scrap Vehicles Log (Urdu + English)")
-                st.dataframe(sv_df, use_container_width=True, hide_index=True)
+            dc1, dc2, dc3, dc4 = st.columns(4)
+            dc1.metric("Date Selected", sel_scrap_date)
+            dc2.metric("Scrap Received That Day", f"{d_kg:,.0f} kg ({d_kg / 1000:g} T)")
+            dc3.metric("Vehicles That Day", f"{len(day_vehs)}")
+            dc4.metric("Closing / Available Yard Stock", f"{d_rem:,.0f} kg")
 
-            scrap_xl = io.BytesIO()
-            with pd.ExcelWriter(scrap_xl, engine="openpyxl") as writer:
-                sd_df.to_excel(writer, index=False, sheet_name="Daily Summary")
-                sv_df.to_excel(writer, index=False, sheet_name="Vehicle Log")
-            st.download_button(
-                "📥 Download Complete Scrap Ledger Excel",
-                data=scrap_xl.getvalue(),
-                file_name="Shalimar_Scrap_Ledger.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            )
+            st.markdown(f"#### 🚚 Incoming Scrap Vehicles & Items on {sel_scrap_date} (Urdu + English)")
+            st.dataframe(day_vehs, use_container_width=True, hide_index=True)
         else:
-            st.info("No scrap reports saved yet. Upload a Daily Scrap In Report photo first.")
+            st.markdown("#### Daily Scrap In Summary")
+            st.dataframe(sd_df, use_container_width=True, hide_index=True)
+            st.markdown("#### All Incoming Scrap Vehicles Log (Urdu + English)")
+            st.dataframe(sv_df, use_container_width=True, hide_index=True)
+
+        scrap_xl = io.BytesIO()
+        with pd.ExcelWriter(scrap_xl, engine="openpyxl") as writer:
+            sd_df.to_excel(writer, index=False, sheet_name="Daily Summary")
+            sv_df.to_excel(writer, index=False, sheet_name="Vehicle Log")
+        st.download_button(
+            "📥 Download Complete Scrap Ledger Excel",
+            data=scrap_xl.getvalue(),
+            file_name="Shalimar_Scrap_Ledger.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
+    else:
+        st.info("No scrap reports saved yet. Upload a Daily Scrap In Report photo first.")
 
 # TAB 7: MASTER COMMERCIAL, RATES & BILLET DISPATCH REPORT
 with tab_comm:
     st.subheader("📋 Master Commercial, Cost Rates & Billet Dispatch Report")
 
-    comm_mode1, comm_mode2 = st.tabs(["📤 Upload Commercial Report (PDF/Photo)", "🚚 Billet Dispatch & Commercial Ledger"])
-
-    with comm_mode1:
+    with st.expander("📤 Upload Master Commercial Report (PDF or Photo)", expanded=True):
         comm_file = st.file_uploader("Upload Master Commercial Report (PDF or Photo)", type=["pdf", "jpg", "jpeg", "png"], key="comm_up")
 
         if comm_file and st.button("🚀 Extract Master Commercial Report", disabled=not api_key):
@@ -2100,57 +2097,58 @@ with tab_comm:
                 st.toast(f"Saved Commercial Report for {cr.report_date}!", icon="✅")
                 st.rerun()
 
-    with comm_mode2:
-        has_cm = os.path.exists(COMMERCIAL_DAILY_FILE)
-        has_dp = os.path.exists(BILLET_DISPATCH_FILE)
 
-        if has_cm or has_dp:
-            cm_hist = pd.read_csv(COMMERCIAL_DAILY_FILE) if has_cm else pd.DataFrame()
-            dp_hist = pd.read_csv(BILLET_DISPATCH_FILE) if has_dp else pd.DataFrame()
+    st.divider()
+    has_cm = os.path.exists(COMMERCIAL_DAILY_FILE)
+    has_dp = os.path.exists(BILLET_DISPATCH_FILE)
 
-            tot_disp_kg = float(dp_hist["weight_kg"].sum()) if not dp_hist.empty else (float(cm_hist["Billet_Dispatched_kg"].sum()) if not cm_hist.empty else 0.0)
-            tot_disp_pcs = int(dp_hist["pcs"].sum()) if not dp_hist.empty else 0
-            latest_cost = float(cm_hist.iloc[-1]["Billet_Cost_Rate"]) if not cm_hist.empty else 0.0
-            latest_billet_bal = float(cm_hist.iloc[-1]["Billet_Closing_kg"]) if not cm_hist.empty else 0.0
+    if has_cm or has_dp:
+        cm_hist = pd.read_csv(COMMERCIAL_DAILY_FILE) if has_cm else pd.DataFrame()
+        dp_hist = pd.read_csv(BILLET_DISPATCH_FILE) if has_dp else pd.DataFrame()
 
-            d1, d2, d3, d4 = st.columns(4)
-            d1.metric("Total Billets Dispatched", f"{tot_disp_kg:,.0f} kg ({tot_disp_kg / 1000:g} T)")
-            d2.metric("Total Pieces Dispatched", f"{tot_disp_pcs:,} PCS")
-            d3.metric("Latest Billet Cost Rate", f"Rs {latest_cost:g}")
-            d4.metric("Latest Billet Yard Stock", f"{latest_billet_bal:,.0f} kg")
+        tot_disp_kg = float(dp_hist["weight_kg"].sum()) if not dp_hist.empty else (float(cm_hist["Billet_Dispatched_kg"].sum()) if not cm_hist.empty else 0.0)
+        tot_disp_pcs = int(dp_hist["pcs"].sum()) if not dp_hist.empty else 0
+        latest_cost = float(cm_hist.iloc[-1]["Billet_Cost_Rate"]) if not cm_hist.empty else 0.0
+        latest_billet_bal = float(cm_hist.iloc[-1]["Billet_Closing_kg"]) if not cm_hist.empty else 0.0
 
-            if not dp_hist.empty:
-                st.divider()
-                st.markdown("### 🔍 Filter Dispatches by Date, Billet Grade & Size")
-                f1, f2, f3 = st.columns(3)
-                with f1:
-                    sel_d_date = st.selectbox("Filter by Date", sort_date_strings(dp_hist["Date"].tolist(), ["All Dates"]), key="disp_date_f")
-                with f2:
-                    grade_opts = ["All Grades"] + (sorted(dp_hist["billet_grade"].dropna().astype(str).unique().tolist()) if "billet_grade" in dp_hist.columns else [])
-                    sel_d_grade = st.selectbox("Filter by Billet Grade", grade_opts, key="disp_grade_f")
-                with f3:
-                    size_opts = ["All Sizes"] + (sorted(dp_hist["billet_size"].dropna().astype(str).unique().tolist()) if "billet_size" in dp_hist.columns else [])
-                    sel_d_size = st.selectbox("Filter by Billet Size", size_opts, key="disp_size_f")
+        d1, d2, d3, d4 = st.columns(4)
+        d1.metric("Total Billets Dispatched", f"{tot_disp_kg:,.0f} kg ({tot_disp_kg / 1000:g} T)")
+        d2.metric("Total Pieces Dispatched", f"{tot_disp_pcs:,} PCS")
+        d3.metric("Latest Billet Cost Rate", f"Rs {latest_cost:g}")
+        d4.metric("Latest Billet Yard Stock", f"{latest_billet_bal:,.0f} kg")
 
-                filt_dp = dp_hist.copy()
-                if sel_d_date != "All Dates":
-                    filt_dp = filt_dp[filt_dp["Date"].astype(str) == sel_d_date]
-                if sel_d_grade != "All Grades" and "billet_grade" in filt_dp.columns:
-                    filt_dp = filt_dp[filt_dp["billet_grade"].astype(str) == sel_d_grade]
-                if sel_d_size != "All Sizes" and "billet_size" in filt_dp.columns:
-                    filt_dp = filt_dp[filt_dp["billet_size"].astype(str) == sel_d_size]
+        if not dp_hist.empty:
+            st.divider()
+            st.markdown("### 🔍 Filter Dispatches by Date, Billet Grade & Size")
+            f1, f2, f3 = st.columns(3)
+            with f1:
+                sel_d_date = st.selectbox("Filter by Date", sort_date_strings(dp_hist["Date"].tolist(), ["All Dates"]), key="disp_date_f")
+            with f2:
+                grade_opts = ["All Grades"] + (sorted(dp_hist["billet_grade"].dropna().astype(str).unique().tolist()) if "billet_grade" in dp_hist.columns else [])
+                sel_d_grade = st.selectbox("Filter by Billet Grade", grade_opts, key="disp_grade_f")
+            with f3:
+                size_opts = ["All Sizes"] + (sorted(dp_hist["billet_size"].dropna().astype(str).unique().tolist()) if "billet_size" in dp_hist.columns else [])
+                sel_d_size = st.selectbox("Filter by Billet Size", size_opts, key="disp_size_f")
 
-                st.dataframe(filt_dp, use_container_width=True, hide_index=True)
+            filt_dp = dp_hist.copy()
+            if sel_d_date != "All Dates":
+                filt_dp = filt_dp[filt_dp["Date"].astype(str) == sel_d_date]
+            if sel_d_grade != "All Grades" and "billet_grade" in filt_dp.columns:
+                filt_dp = filt_dp[filt_dp["billet_grade"].astype(str) == sel_d_grade]
+            if sel_d_size != "All Sizes" and "billet_size" in filt_dp.columns:
+                filt_dp = filt_dp[filt_dp["billet_size"].astype(str) == sel_d_size]
 
-                if "billet_grade" in filt_dp.columns and "billet_size" in filt_dp.columns:
-                    st.markdown("### 📊 Dispatch Breakdown by Billet Grade & Size")
-                    gs_sum = filt_dp.groupby(["billet_grade", "billet_size"], as_index=False).agg(
-                        Dispatches=("party_name", "count"),
-                        Total_PCS=("pcs", "sum"),
-                        Total_Weight_kg=("weight_kg", "sum")
-                    )
-                    gs_sum["Total_Tons"] = gs_sum["Total_Weight_kg"] / 1000.0
-                    st.dataframe(gs_sum, use_container_width=True, hide_index=True)
+            st.dataframe(filt_dp, use_container_width=True, hide_index=True)
+
+            if "billet_grade" in filt_dp.columns and "billet_size" in filt_dp.columns:
+                st.markdown("### 📊 Dispatch Breakdown by Billet Grade & Size")
+                gs_sum = filt_dp.groupby(["billet_grade", "billet_size"], as_index=False).agg(
+                    Dispatches=("party_name", "count"),
+                    Total_PCS=("pcs", "sum"),
+                    Total_Weight_kg=("weight_kg", "sum")
+                )
+                gs_sum["Total_Tons"] = gs_sum["Total_Weight_kg"] / 1000.0
+                st.dataframe(gs_sum, use_container_width=True, hide_index=True)
 
 
 
@@ -2191,9 +2189,7 @@ with tab_store:
     except Exception as _e:
         st.warning(f"Live Store Log notice: {_e}")
 
-    st_mode1, st_mode2 = st.tabs(["📤 Upload Store Report (Multi-Page PDF)", "📦 Store Stock, Departments & Reorder Alerts"])
-
-    with st_mode1:
+    with st.expander("📤 Upload Store Report (Multi-Page PDF or Photo)", expanded=True):
         store_file = st.file_uploader("Upload Store Report PDF or Photo(s)", type=["pdf", "jpg", "jpeg", "png"], key="store_up")
         if store_file and st.button("🚀 Extract Full Store Report (All Pages)", disabled=not api_key):
             pages = load_pdf_all_pages(store_file)
@@ -2236,206 +2232,207 @@ with tab_store:
                 st.toast("Store Inventory saved!", icon="✅")
                 st.rerun()
 
-    with st_mode2:
-        if os.path.exists(STORE_ITEMS_FILE):
-            si_df = pd.read_csv(STORE_ITEMS_FILE)
-            sd_dept = pd.read_csv(STORE_SUMMARY_FILE) if os.path.exists(STORE_SUMMARY_FILE) else pd.DataFrame()
 
-            # Clean & map Urdu categories to clean English names
-            cat_map = {
-                "الیکٹر": "Electric",
-                "کیمیک": "Chemical",
-                "جنرل": "General",
-                "مکین": "Mechanical",
-                "ریفر": "Refractory",
-                "ریفیک": "Refractory",
-                "آئل": "Oil & Lubricants",
-                "تیل": "Oil & Lubricants",
-                "لبریک": "Oil & Lubricants",
-            }
+    st.divider()
+    if os.path.exists(STORE_ITEMS_FILE):
+        si_df = pd.read_csv(STORE_ITEMS_FILE)
+        sd_dept = pd.read_csv(STORE_SUMMARY_FILE) if os.path.exists(STORE_SUMMARY_FILE) else pd.DataFrame()
 
-
-            def clean_store_cat(val):
-                s = str(val).strip()
-                if not s or s == "nan" or len(s) <= 2:
-                    return "General"
-                for k, v in cat_map.items():
-                    if k in s:
-                        return v
-                return s
-
-                return s if s and s != "nan" else "General"
+        # Clean & map Urdu categories to clean English names
+        cat_map = {
+            "الیکٹر": "Electric",
+            "کیمیک": "Chemical",
+            "جنرل": "General",
+            "مکین": "Mechanical",
+            "ریفر": "Refractory",
+            "ریفیک": "Refractory",
+            "آئل": "Oil & Lubricants",
+            "تیل": "Oil & Lubricants",
+            "لبریک": "Oil & Lubricants",
+        }
 
 
-            if "category" in si_df.columns:
-                si_df["Department"] = si_df["category"].apply(clean_store_cat)
+        def clean_store_cat(val):
+            s = str(val).strip()
+            if not s or s == "nan" or len(s) <= 2:
+                return "General"
+            for k, v in cat_map.items():
+                if k in s:
+                    return v
+            return s
+
+            return s if s and s != "nan" else "General"
+
+
+        if "category" in si_df.columns:
+            si_df["Department"] = si_df["category"].apply(clean_store_cat)
+        else:
+            si_df["Department"] = "General"
+
+        # Smart low-stock detection (true low stock: closing_qty <= 5 or flagged order with low qty)
+        si_df["Low_Stock"] = si_df["closing_qty"] <= 5
+
+        tot_close_val = float(si_df["closing_amount"].sum()) if "closing_amount" in si_df.columns else 0.0
+        tot_rec_val = float(si_df["received_amount"].sum()) if "received_amount" in si_df.columns else 0.0
+        tot_cons_val = float(si_df["consumed_amount"].sum()) if "consumed_amount" in si_df.columns else 0.0
+        low_stock_cnt = int(si_df["Low_Stock"].sum())
+
+        s1, s2, s3, s4 = st.columns(4)
+        s1.metric("Total Store Items", f"{len(si_df):,}")
+        s2.metric("Closing Stock Value", f"Rs {tot_close_val:,.0f}")
+        s3.metric("Period Consumed Value", f"Rs {tot_cons_val:,.0f}", f"Received: Rs {tot_rec_val:,.0f}")
+        s4.metric("🚨 Critical Low Stock (≤ 5 Qty)", f"{low_stock_cnt:,} Items")
+
+        st.divider()
+
+        # Clean Deduplicated Department Summary + Visual Chart
+        d_col1, d_col2 = st.columns([3, 2])
+        with d_col1:
+            st.markdown("### 🏢 Department Stock Valuation")
+            if not sd_dept.empty:
+                sd_dept["Department"] = sd_dept["department_urdu"].apply(clean_store_cat)
+                official_6 = ["Refractory", "Mechanical", "Electric", "Oil & Lubricants", "Chemical", "General"]
+                sd_dept = sd_dept[
+                    sd_dept["Department"].isin(official_6) & (sd_dept["amount"] > 100000)].drop_duplicates(
+                    subset=["Department"], keep="first")
+                dept_clean = sd_dept[["Department", "department_urdu", "qty", "amount"]].rename(
+                    columns={"department_urdu": "Urdu", "qty": "Total Qty", "amount": "Valuation (Rs)"}
+                ).sort_values("Valuation (Rs)", ascending=False)
+
             else:
-                si_df["Department"] = "General"
+                dept_clean = si_df.groupby("Department", as_index=False).agg(
+                    Items=("item_english", "count"),
+                    Total_Qty=("closing_qty", "sum"),
+                    Valuation_Rs=("closing_amount", "sum")
+                ).sort_values("Valuation_Rs", ascending=False)
+            st.dataframe(dept_clean, use_container_width=True, hide_index=True)
 
-            # Smart low-stock detection (true low stock: closing_qty <= 5 or flagged order with low qty)
-            si_df["Low_Stock"] = si_df["closing_qty"] <= 5
+        with d_col2:
+            st.markdown("### 📊 Value by Department")
+            val_col = "Valuation (Rs)" if "Valuation (Rs)" in dept_clean.columns else "Valuation_Rs"
+            st.bar_chart(dept_clean.set_index("Department")[val_col], height=240)
 
-            tot_close_val = float(si_df["closing_amount"].sum()) if "closing_amount" in si_df.columns else 0.0
-            tot_rec_val = float(si_df["received_amount"].sum()) if "received_amount" in si_df.columns else 0.0
-            tot_cons_val = float(si_df["consumed_amount"].sum()) if "consumed_amount" in si_df.columns else 0.0
-            low_stock_cnt = int(si_df["Low_Stock"].sum())
+        st.divider()
 
-            s1, s2, s3, s4 = st.columns(4)
-            s1.metric("Total Store Items", f"{len(si_df):,}")
-            s2.metric("Closing Stock Value", f"Rs {tot_close_val:,.0f}")
-            s3.metric("Period Consumed Value", f"Rs {tot_cons_val:,.0f}", f"Received: Rs {tot_rec_val:,.0f}")
-            s4.metric("🚨 Critical Low Stock (≤ 5 Qty)", f"{low_stock_cnt:,} Items")
+        # Clean Searchable & Filterable Store Catalog
+        st.markdown("### 🔍 Store & Spare Parts Catalog")
+        f_s1, f_s2, f_s3 = st.columns([2, 1, 1])
+        with f_s1:
+            search_q = st.text_input("Search Item (English or Urdu, e.g., Nozzle, Silica, Bearing, Copper)",
+                                     key="store_search")
+        with f_s2:
+            dept_opts = ["All Departments"] + sorted(si_df["Department"].unique().tolist())
+            sel_dept = st.selectbox("Filter by Department", dept_opts, key="store_dept_filter")
+        with f_s3:
+            st.write("")
+            st.write("")
+            only_orders = st.checkbox("🚨 Low Stock Only (≤ 5 Qty)", value=False, key="store_order_only")
 
-            st.divider()
+        view_si = si_df.copy()
+        if sel_dept != "All Departments":
+            view_si = view_si[view_si["Department"] == sel_dept]
+        if only_orders:
+            view_si = view_si[view_si["Low_Stock"] == True]
+        if search_q:
+            q = search_q.strip().lower()
+            view_si = view_si[
+                view_si["item_english"].astype(str).str.lower().str.contains(q, na=False) |
+                view_si["item_urdu"].astype(str).str.lower().str.contains(q, na=False)
+                ]
 
-            # Clean Deduplicated Department Summary + Visual Chart
-            d_col1, d_col2 = st.columns([3, 2])
-            with d_col1:
-                st.markdown("### 🏢 Department Stock Valuation")
-                if not sd_dept.empty:
-                    sd_dept["Department"] = sd_dept["department_urdu"].apply(clean_store_cat)
-                    official_6 = ["Refractory", "Mechanical", "Electric", "Oil & Lubricants", "Chemical", "General"]
-                    sd_dept = sd_dept[
-                        sd_dept["Department"].isin(official_6) & (sd_dept["amount"] > 100000)].drop_duplicates(
-                        subset=["Department"], keep="first")
-                    dept_clean = sd_dept[["Department", "department_urdu", "qty", "amount"]].rename(
-                        columns={"department_urdu": "Urdu", "qty": "Total Qty", "amount": "Valuation (Rs)"}
-                    ).sort_values("Valuation (Rs)", ascending=False)
+        pretty_names = {
+            "item_english": "Item (English)",
+            "item_urdu": "Item (Urdu)",
+            "opening_qty": "Opening Qty",
+            "received_qty": "Received",
+            "consumed_qty": "Consumed Qty",
+            "closing_qty": "Closing Stock",
+            "rate": "Rate (Rs)",
+            "closing_amount": "Closing Value (Rs)",
+            "Low_Stock": "Reorder Alert"
+        }
 
-                else:
-                    dept_clean = si_df.groupby("Department", as_index=False).agg(
-                        Items=("item_english", "count"),
-                        Total_Qty=("closing_qty", "sum"),
-                        Valuation_Rs=("closing_amount", "sum")
-                    ).sort_values("Valuation_Rs", ascending=False)
-                st.dataframe(dept_clean, use_container_width=True, hide_index=True)
+        op_s = pd.to_numeric(view_si.get("opening_qty", 0), errors="coerce").fillna(0)
+        rc_s = pd.to_numeric(view_si.get("received_qty", 0), errors="coerce").fillna(0)
+        cl_s = pd.to_numeric(view_si.get("closing_qty", 0), errors="coerce").fillna(0)
+        cs_s = pd.to_numeric(view_si.get("consumed_qty", 0), errors="coerce").fillna(0)
 
-            with d_col2:
-                st.markdown("### 📊 Value by Department")
-                val_col = "Valuation (Rs)" if "Valuation (Rs)" in dept_clean.columns else "Valuation_Rs"
-                st.bar_chart(dept_clean.set_index("Department")[val_col], height=240)
+        inv_mask = (op_s > 0) | (rc_s > 0) | (cl_s > 0)
+        cons_mask = (cs_s > 0)
 
-            st.divider()
+        inv_df = view_si[inv_mask].copy()
+        cons_df = view_si[cons_mask].copy()
 
-            # Clean Searchable & Filterable Store Catalog
-            st.markdown("### 🔍 Store & Spare Parts Catalog")
-            f_s1, f_s2, f_s3 = st.columns([2, 1, 1])
-            with f_s1:
-                search_q = st.text_input("Search Item (English or Urdu, e.g., Nozzle, Silica, Bearing, Copper)",
-                                         key="store_search")
-            with f_s2:
-                dept_opts = ["All Departments"] + sorted(si_df["Department"].unique().tolist())
-                sel_dept = st.selectbox("Filter by Department", dept_opts, key="store_dept_filter")
-            with f_s3:
-                st.write("")
-                st.write("")
-                only_orders = st.checkbox("🚨 Low Stock Only (≤ 5 Qty)", value=False, key="store_order_only")
+        inv_cols = [c for c in ["Department", "item_english", "item_urdu", "opening_qty", "received_qty", "consumed_qty", "closing_qty", "rate", "closing_amount", "Low_Stock"] if c in inv_df.columns]
+        cons_cols = [c for c in ["Department", "item_english", "item_urdu", "consumed_qty", "rate", "closing_amount"] if c in cons_df.columns]
 
-            view_si = si_df.copy()
-            if sel_dept != "All Departments":
-                view_si = view_si[view_si["Department"] == sel_dept]
-            if only_orders:
-                view_si = view_si[view_si["Low_Stock"] == True]
-            if search_q:
-                q = search_q.strip().lower()
-                view_si = view_si[
-                    view_si["item_english"].astype(str).str.lower().str.contains(q, na=False) |
-                    view_si["item_urdu"].astype(str).str.lower().str.contains(q, na=False)
-                    ]
+        st.markdown(f"#### 📦 Store & Spare Parts Inventory ({len(inv_df)} stocked items)")
+        st.dataframe(inv_df[inv_cols].rename(columns=pretty_names), use_container_width=True, hide_index=True)
 
-            pretty_names = {
-                "item_english": "Item (English)",
-                "item_urdu": "Item (Urdu)",
-                "opening_qty": "Opening Qty",
-                "received_qty": "Received",
-                "consumed_qty": "Consumed Qty",
-                "closing_qty": "Closing Stock",
-                "rate": "Rate (Rs)",
-                "closing_amount": "Closing Value (Rs)",
-                "Low_Stock": "Reorder Alert"
-            }
+        st.divider()
+        st.markdown("### 🔥 Daily Store Consumption Ledger")
 
-            op_s = pd.to_numeric(view_si.get("opening_qty", 0), errors="coerce").fillna(0)
-            rc_s = pd.to_numeric(view_si.get("received_qty", 0), errors="coerce").fillna(0)
-            cl_s = pd.to_numeric(view_si.get("closing_qty", 0), errors="coerce").fillna(0)
-            cs_s = pd.to_numeric(view_si.get("consumed_qty", 0), errors="coerce").fillna(0)
+        # Build unified daily consumption from both Store Reports (consumed_qty > 0) and Awais WhatsApp log
+        daily_rows = []
+        if not cons_df.empty:
+            for _, r in cons_df.iterrows():
+                amt_val = pd.to_numeric(r.get("closing_amount", 0), errors="coerce")
+                if pd.isna(amt_val) or amt_val == 0:
+                    amt_val = pd.to_numeric(r.get("consumed_qty", 0), errors="coerce") * pd.to_numeric(r.get("rate", 0), errors="coerce")
+                daily_rows.append({
+                    "Date": str(r.get("report_date", r.get("Date", "Uploaded Report"))).strip(),
+                    "Department": str(r.get("Department", "General")).strip(),
+                    "Item (English)": str(r.get("item_english", "")).strip(),
+                    "Item (Urdu)": str(r.get("item_urdu", "")).strip(),
+                    "Consumed Qty": pd.to_numeric(r.get("consumed_qty", 0), errors="coerce") or 0,
+                    "Unit": str(r.get("unit", "")).strip(),
+                    "Amount (Rs)": round(float(amt_val or 0), 2),
+                    "Source": "Store Report Upload",
+                })
 
-            inv_mask = (op_s > 0) | (rc_s > 0) | (cl_s > 0)
-            cons_mask = (cs_s > 0)
+        wa_c = load_csv(STORE_CONSUMPTION_FILE)
+        if not wa_c.empty:
+            for _, r in wa_c.iterrows():
+                amt_val = pd.to_numeric(str(r.get("Amount_Rs", 0)).replace(",", "").strip(), errors="coerce")
+                daily_rows.append({
+                    "Date": str(r.get("Date", "")).strip(),
+                    "Department": "Store Register",
+                    "Item (English)": str(r.get("Item_Name", "")).strip(),
+                    "Item (Urdu)": "",
+                    "Consumed Qty": pd.to_numeric(r.get("Quantity", 0), errors="coerce") or 0,
+                    "Unit": str(r.get("Unit", "")).strip(),
+                    "Amount (Rs)": round(float(amt_val or 0), 2),
+                    "Source": "Awais WhatsApp",
+                })
 
-            inv_df = view_si[inv_mask].copy()
-            cons_df = view_si[cons_mask].copy()
+        daily_cons_df = pd.DataFrame(daily_rows)
 
-            inv_cols = [c for c in ["Department", "item_english", "item_urdu", "opening_qty", "received_qty", "consumed_qty", "closing_qty", "rate", "closing_amount", "Low_Stock"] if c in inv_df.columns]
-            cons_cols = [c for c in ["Department", "item_english", "item_urdu", "consumed_qty", "rate", "closing_amount"] if c in cons_df.columns]
+        if not daily_cons_df.empty:
+            c_dates = sort_date_strings([d for d in daily_cons_df["Date"].unique() if d and d != "nan"], ["All Dates"])
+            sel_c_date = st.selectbox("Filter Daily Consumption by Date", c_dates, key="daily_cons_date_sel")
+            disp_cons = daily_cons_df if sel_c_date == "All Dates" else daily_cons_df[daily_cons_df["Date"] == sel_c_date]
 
-            st.markdown(f"#### 📦 Store & Spare Parts Inventory ({len(inv_df)} stocked items)")
-            st.dataframe(inv_df[inv_cols].rename(columns=pretty_names), use_container_width=True, hide_index=True)
+            dc1, dc2, dc3 = st.columns(3)
+            dc1.metric("📅 Date", sel_c_date)
+            dc2.metric("🧾 Consumed Line Items", f"{len(disp_cons)} items")
+            dc3.metric("💸 Total Consumption Expense", f"Rs {disp_cons['Amount (Rs)'].sum():,.0f}")
 
-            st.divider()
-            st.markdown("### 🔥 Daily Store Consumption Ledger")
+            st.dataframe(disp_cons, use_container_width=True, hide_index=True)
+        else:
+            st.info("No daily consumption items recorded yet. Upload a Store Expense Register page or send one via Awais on WhatsApp.")
 
-            # Build unified daily consumption from both Store Reports (consumed_qty > 0) and Awais WhatsApp log
-            daily_rows = []
-            if not cons_df.empty:
-                for _, r in cons_df.iterrows():
-                    amt_val = pd.to_numeric(r.get("closing_amount", 0), errors="coerce")
-                    if pd.isna(amt_val) or amt_val == 0:
-                        amt_val = pd.to_numeric(r.get("consumed_qty", 0), errors="coerce") * pd.to_numeric(r.get("rate", 0), errors="coerce")
-                    daily_rows.append({
-                        "Date": str(r.get("report_date", r.get("Date", "Uploaded Report"))).strip(),
-                        "Department": str(r.get("Department", "General")).strip(),
-                        "Item (English)": str(r.get("item_english", "")).strip(),
-                        "Item (Urdu)": str(r.get("item_urdu", "")).strip(),
-                        "Consumed Qty": pd.to_numeric(r.get("consumed_qty", 0), errors="coerce") or 0,
-                        "Unit": str(r.get("unit", "")).strip(),
-                        "Amount (Rs)": round(float(amt_val or 0), 2),
-                        "Source": "Store Report Upload",
-                    })
-
-            wa_c = load_csv(STORE_CONSUMPTION_FILE)
-            if not wa_c.empty:
-                for _, r in wa_c.iterrows():
-                    amt_val = pd.to_numeric(str(r.get("Amount_Rs", 0)).replace(",", "").strip(), errors="coerce")
-                    daily_rows.append({
-                        "Date": str(r.get("Date", "")).strip(),
-                        "Department": "Store Register",
-                        "Item (English)": str(r.get("Item_Name", "")).strip(),
-                        "Item (Urdu)": "",
-                        "Consumed Qty": pd.to_numeric(r.get("Quantity", 0), errors="coerce") or 0,
-                        "Unit": str(r.get("Unit", "")).strip(),
-                        "Amount (Rs)": round(float(amt_val or 0), 2),
-                        "Source": "Awais WhatsApp",
-                    })
-
-            daily_cons_df = pd.DataFrame(daily_rows)
-
-            if not daily_cons_df.empty:
-                c_dates = sort_date_strings([d for d in daily_cons_df["Date"].unique() if d and d != "nan"], ["All Dates"])
-                sel_c_date = st.selectbox("Filter Daily Consumption by Date", c_dates, key="daily_cons_date_sel")
-                disp_cons = daily_cons_df if sel_c_date == "All Dates" else daily_cons_df[daily_cons_df["Date"] == sel_c_date]
-
-                dc1, dc2, dc3 = st.columns(3)
-                dc1.metric("📅 Date", sel_c_date)
-                dc2.metric("🧾 Consumed Line Items", f"{len(disp_cons)} items")
-                dc3.metric("💸 Total Consumption Expense", f"Rs {disp_cons['Amount (Rs)'].sum():,.0f}")
-
-                st.dataframe(disp_cons, use_container_width=True, hide_index=True)
-            else:
-                st.info("No daily consumption items recorded yet. Upload a Store Expense Register page or send one via Awais on WhatsApp.")
-
-            store_xl = io.BytesIO()
-            with pd.ExcelWriter(store_xl, engine="openpyxl") as writer:
-                dept_clean.to_excel(writer, index=False, sheet_name="Departments")
-                inv_df[inv_cols].rename(columns=pretty_names).to_excel(writer, index=False, sheet_name="Inventory")
-                cons_df[cons_cols].rename(columns={**pretty_names, "closing_amount": "Expense Amount (Rs)"}).to_excel(writer, index=False, sheet_name="Consumed")
-                inv_df[inv_df["Low_Stock"] == True][inv_cols].rename(columns=pretty_names).to_excel(writer, index=False, sheet_name="Reorder List")
-            st.download_button(
-                "📥 Download Clean Bilingual Store Inventory Excel",
-                data=store_xl.getvalue(),
-                file_name="New_Shalimar_Store_Inventory.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            )
+        store_xl = io.BytesIO()
+        with pd.ExcelWriter(store_xl, engine="openpyxl") as writer:
+            dept_clean.to_excel(writer, index=False, sheet_name="Departments")
+            inv_df[inv_cols].rename(columns=pretty_names).to_excel(writer, index=False, sheet_name="Inventory")
+            cons_df[cons_cols].rename(columns={**pretty_names, "closing_amount": "Expense Amount (Rs)"}).to_excel(writer, index=False, sheet_name="Consumed")
+            inv_df[inv_df["Low_Stock"] == True][inv_cols].rename(columns=pretty_names).to_excel(writer, index=False, sheet_name="Reorder List")
+        st.download_button(
+            "📥 Download Clean Bilingual Store Inventory Excel",
+            data=store_xl.getvalue(),
+            file_name="New_Shalimar_Store_Inventory.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
 
     # TAB 9: EXECUTIVE BILLET COST SHEET & SUPPLIER SCORECARD
     with tab_cost:
