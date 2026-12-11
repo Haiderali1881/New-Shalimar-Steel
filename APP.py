@@ -731,8 +731,10 @@ def get_gsheet_client():
     except Exception as e:
         st.sidebar.error(f"GSheet Error: {e}")
         return None
-def sync_from_gsheets_once():
-    if st.session_state.get("gsheet_pulled"):
+def sync_from_gsheets_once(force=False):
+    now_ts = time.time()
+    last_pull = st.session_state.get("gsheet_last_pull", 0)
+    if not force and st.session_state.get("gsheet_pulled") and (now_ts - last_pull < 45):
         return
     sh = get_gsheet_client()
     if not sh:
@@ -746,6 +748,7 @@ def sync_from_gsheets_once():
                 if records:
                     pd.DataFrame(records).to_csv(fname, index=False)
         st.session_state["gsheet_pulled"] = True
+        st.session_state["gsheet_last_pull"] = now_ts
     except Exception as e:
         st.sidebar.error(f"GSheet Pull Error: {e}")
 
@@ -758,30 +761,30 @@ def push_all_to_gsheets():
         existing_tabs = {ws.title: ws for ws in sh.worksheets()}
         for fname in ALL_CSV_TABLES:
             if os.path.exists(fname):
-                df_up = pd.read_csv(fname).fillna("")
+                df_local = pd.read_csv(fname).fillna("")
+                tab_name = fname.replace(".csv", "")[:30]
+                if tab_name not in existing_tabs:
+                    ws = sh.add_worksheet(title=tab_name, rows="2000", cols="30")
+                    df_up = df_local
+                else:
+                    ws = existing_tabs[tab_name]
+                    remote_recs = ws.get_all_records()
+                    if remote_recs:
+                        df_rem = pd.DataFrame(remote_recs).fillna("")
+                        df_up = pd.concat([df_rem, df_local], ignore_index=True).drop_duplicates(keep="last")
+                    else:
+                        df_up = df_local
+                    ws.clear()
                 if "Date" in df_up.columns and not df_up.empty:
                     df_up["Date"] = df_up["Date"].apply(normalize_date_str)
                     df_up["_sort_dt"] = pd.to_datetime(df_up["Date"], format="%d-%m-%Y", errors="coerce")
                     sort_cols = ["_sort_dt"] + (["sr_no"] if "sr_no" in df_up.columns else [])
                     df_up = df_up.sort_values(sort_cols, ascending=True, na_position="last").drop(
                         columns=["_sort_dt"]).reset_index(drop=True)
-                    df_up.to_csv(fname, index=False)
-                tab_name = fname.replace(".csv", "")[:30]
-                if tab_name not in existing_tabs:
-                    ws = sh.add_worksheet(title=tab_name, rows="2000", cols="30")
-                else:
-                    ws = existing_tabs[tab_name]
-                    ws.clear()
-                    df_up = pd.read_csv(fname).fillna("")
-                    if "Date" in df_up.columns and not df_up.empty:
-                        df_up["Date"] = df_up["Date"].apply(normalize_date_str)
-                        df_up["_sort_dt"] = pd.to_datetime(df_up["Date"], format="%d-%m-%Y", errors="coerce")
-                        sort_cols = ["_sort_dt"] + (["sr_no"] if "sr_no" in df_up.columns else [])
-                        df_up = df_up.sort_values(sort_cols, ascending=True, na_position="last").drop(
-                            columns=["_sort_dt"]).reset_index(drop=True)
-                        df_up.to_csv(fname, index=False)
+                df_up.to_csv(fname, index=False)
                 rows_to_write = [df_up.columns.astype(str).tolist()] + df_up.astype(str).values.tolist()
                 ws.update(values=rows_to_write, range_name="A1")
+        st.session_state["gsheet_last_pull"] = time.time()
         return True
     except Exception as e:
         st.sidebar.error(f"GSheet Sync Error: {e}")
