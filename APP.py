@@ -2109,6 +2109,10 @@ with tab_comm:
 
 
 
+# TAB 8: MILL STORE & SPARE PARTS INVENTORY (URDU + ENGLISH)
+with tab_store:
+    st.subheader("📦 Mill Store & Spare Parts Inventory Ledger (Urdu + English)")
+
     try:
         wa_store = load_csv(STORE_CONSUMPTION_FILE)
         if not wa_store.empty:
