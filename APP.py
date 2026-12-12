@@ -2698,8 +2698,29 @@ with tab_gate:
             st.rerun()
 
     st.divider()
-    if os.path.exists(SECURITY_LOG_FILE):
-        sec_df = pd.read_csv(SECURITY_LOG_FILE)
+
+    @st.cache_data(ttl=5, show_spinner=False)
+    def _fetch_live_gate_df():
+        try:
+            sh = get_gsheet_client()
+            if sh:
+                ws = sh.worksheet("security_gate_log")
+                recs = ws.get_all_records()
+                if recs:
+                    df_live = pd.DataFrame(recs)
+                    df_live.to_csv(SECURITY_LOG_FILE, index=False)
+                    return df_live
+        except Exception:
+            pass
+        return pd.read_csv(SECURITY_LOG_FILE) if os.path.exists(SECURITY_LOG_FILE) else pd.DataFrame()
+
+    @st.fragment(run_every="5s")
+    def _render_live_gate_panel():
+        h1, h2 = st.columns([4, 1])
+        h1.caption(f"🟢 Live Security Feed (5s auto-sync) • Updated: {pd.Timestamp.now(tz=\"Asia/Karachi\").strftime(\"%H:%M:%S\")}")
+        if h2.button("⚡ Refresh Now", key="btn_gate_now", use_container_width=True):
+            _fetch_live_gate_df.clear()
+        sec_df = _fetch_live_gate_df()
         if not sec_df.empty:
             if not sec_df.empty:
                 def _classify_gate_row(row):
@@ -2761,4 +2782,6 @@ with tab_gate:
                     use_container_width=True,
                     hide_index=True,
                 )
+
+    _render_live_gate_panel()
 
