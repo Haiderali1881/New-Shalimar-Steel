@@ -731,9 +731,21 @@ def get_gsheet_client():
     except Exception as e:
         st.sidebar.error(f"GSheet Error: {e}")
         return None
+EXPECTED_GATE_HEADERS = [
+    "Date", "Time", "Sender", "Category", "Direction",
+    "Employee_Name", "Vehicle_No", "Material", "Gate_Pass_No", "Weight_Qty", "Summary"
+]
+
 def _safe_sheet_df(ws):
     vals = ws.get_all_values()
-    if not vals or len(vals) < 2:
+    if not vals:
+        return pd.DataFrame()
+    if getattr(ws, "title", "") == "security_gate_log" and "Direction" not in [str(x).strip() for x in vals[0]]:
+        data_rows = vals
+        cols = EXPECTED_GATE_HEADERS[:max(len(r) for r in data_rows)]
+        padded = [r[:len(cols)] + [""] * max(0, len(cols) - len(r)) for r in data_rows]
+        return pd.DataFrame(padded, columns=cols)
+    if len(vals) < 2:
         return pd.DataFrame()
     raw_headers = [str(h).strip() or f"col_{i}" for i, h in enumerate(vals[0])]
     seen = {}
