@@ -1475,6 +1475,8 @@ def _build_daily_report_from_slips(sel_ladle_date: str, day_slips: pd.DataFrame)
             if k in row and pd.notna(row[k]) and str(row[k]).strip() not in ("", "None", "nan"):
                 return str(row[k]).strip()
         return default
+    if "Heat_No" in day_slips.columns:
+        day_slips = day_slips.drop_duplicates(subset=["Heat_No"], keep="last")
     for _, r in day_slips.iterrows():
         wt = _num(r, "Weight_Kg", "Heat_Weight_T")
         if wt > 100:
@@ -1500,10 +1502,10 @@ def _build_daily_report_from_slips(sel_ladle_date: str, day_slips: pd.DataFrame)
             cu_pct=_num(r, "Cu_pct", "Cu"),
             sn_pct=_num(r, "Sn_pct", "Sn"),
             grade=grade_clean,
-            strand2_pcs_expr=_str(r, "Billet_125x125", "Strand2_PCS", default="0"),
+            strand2_pcs_expr="0",
             strand2_weight=0.0,
-            strand1_pcs_expr=_str(r, "Billet_150x150", "Strand1_PCS", default="0"),
-            strand1_weight=0.0,
+            strand1_pcs_expr="0",
+            strand1_weight=wt,
             heat_weight=wt,
             si_mn=0.0,
             mill_scale=0.0,
@@ -1540,11 +1542,13 @@ def _auto_sync_live_ladle_slips_to_history():
     live_h["Date"] = live_h["Date"].apply(normalize_date_str)
     existing_d = load_csv(DAILY_HISTORY_FILE)
     existing_h = load_csv(HEATS_HISTORY_FILE)
+    if "Heat_No" in live_h.columns:
+        live_h = live_h.drop_duplicates(subset=["Date", "Heat_No"], keep="last")
     for d_str, grp in live_h.groupby("Date"):
         if not d_str or d_str == "None":
             continue
         cur_count = len(existing_h[existing_h["Date"].astype(str).apply(normalize_date_str) == d_str]) if (not existing_h.empty and "Date" in existing_h.columns) else 0
-        cur_tons = pd.to_numeric(existing_d[existing_d["Date"].astype(str).apply(normalize_date_str) == d_str]["Total_Production_Tons"], errors="coerce").sum() if (not existing_d.empty and "Date" in existing_d.columns and "Total_Production_Tons" in existing_d.columns) else 0
+        cur_tons = pd.to_numeric(existing_d[existing_d["Date"].astype(str).apply(normalize_date_str) == d_str]["Production_Tons"], errors="coerce").sum() if (not existing_d.empty and "Date" in existing_d.columns and "Production_Tons" in existing_d.columns) else 0
         if len(grp) > cur_count or (len(grp) > 0 and cur_tons == 0):
             _purge_dates_from_history([d_str])
             rep = _build_daily_report_from_slips(d_str, grp)
