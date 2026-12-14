@@ -766,7 +766,8 @@ def sync_from_gsheets_once(force=False):
         st.session_state["gsheet_pulled"] = True
         st.session_state["gsheet_last_pull"] = now_ts
     except Exception as e:
-        st.sidebar.error(f"GSheet Pull Error: {e}")
+        if "429" not in str(e):
+            st.sidebar.error(f"GSheet Pull Error: {e}")
 
 
 def push_all_to_gsheets():
@@ -1411,7 +1412,7 @@ def extract_ladle_slip(client, image: Image.Image) -> LadleSlipExtraction:
     )
     return call_gemini_with_fallback(client, image, prompt, LadleSlipExtraction)
 
-@st.cache_data(ttl=10, show_spinner=False)
+@st.cache_data(ttl=30, show_spinner=False)
 def _fetch_live_individual_heats():
     try:
         sh = get_gsheet_client()
@@ -2949,7 +2950,7 @@ with tab_gate:
 
     st.divider()
 
-    @st.cache_data(ttl=5, show_spinner=False)
+    @st.cache_data(ttl=15, show_spinner=False)
     def _fetch_live_gate_df():
         try:
             sh = get_gsheet_client()
@@ -2963,10 +2964,10 @@ with tab_gate:
             pass
         return pd.read_csv(SECURITY_LOG_FILE) if os.path.exists(SECURITY_LOG_FILE) else pd.DataFrame()
 
-    @st.fragment(run_every="5s")
+    @st.fragment(run_every="15s")
     def _render_live_gate_panel():
         h1, h2 = st.columns([4, 1])
-        h1.caption(f"🟢 Live Security Feed (5s auto-sync) • Updated: {pd.Timestamp.now(tz='Asia/Karachi').strftime('%H:%M:%S')}")
+        h1.caption(f"🟢 Live Security Feed (15s auto-sync) • Updated: {pd.Timestamp.now(tz='Asia/Karachi').strftime('%H:%M:%S')}")
         if h2.button("⚡ Refresh Now", key="btn_gate_now", use_container_width=True):
             _fetch_live_gate_df.clear()
         sec_df = _fetch_live_gate_df()
