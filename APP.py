@@ -1526,6 +1526,8 @@ def _auto_sync_live_ladle_slips_to_history():
             df_p = process_heats_df(rep.heats)
             save_all_records(rep, df_p)
 
+_auto_sync_live_ladle_slips_to_history()
+
 # TAB 1: STREAMLINED SINGLE DAY LAB UPLOAD PAGE
 with tab_single:
     with st.expander("🧪 Individual Ladle Spectrometer Slips (Rana Shafiq Live Shift Feed -> Final Day Report)", expanded=True):
