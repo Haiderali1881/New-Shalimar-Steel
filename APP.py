@@ -1357,8 +1357,188 @@ with tab_home:
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         use_container_width=True
     )
+
+class LadleSlipExtraction(BaseModel):
+    report_date: str
+    sr_no: str
+    time_on: str = ""
+    time_off: str = ""
+    total_time: str = ""
+    c_pct: float = 0.0
+    si_pct: float = 0.0
+    mn_pct: float = 0.0
+    p_pct: float = 0.0
+    s_pct: float = 0.0
+    cr_pct: float = 0.0
+    cu_pct: float = 0.0
+    sn_pct: float = 0.0
+    grade: str = "GIRDER"
+    strand2_pcs_expr: str = "0"
+    strand2_weight: float = 0.0
+    strand1_pcs_expr: str = "0"
+    strand1_weight: float = 0.0
+    heat_weight_kg: float = 0.0
+    p_ton_units: float = 0.0
+    h_total_unit: float = 0.0
+    notes: str = ""
+
+def extract_ladle_slip(client, image: Image.Image) -> LadleSlipExtraction:
+    prompt = (
+        "Extract all printed spectrometer data AND handwritten furnace/CCM notes from this New Shalimar Steel "
+        "Sample Analysis Data ladle slip. "
+        "1. Convert Analysis Time (e.g. 2026-12-13 12:12:21) into DD-MM-YYYY format for report_date. "
+        "2. Extract printed mean Value percentages for C, Si, Mn, P, S, Cr, Cu, Sn, and normalize grade from Sample Name (e.g. GIRDER, A36, 1040). "
+        "3. Extract handwritten Heat # into sr_no, ON into time_on, OFF into time_off, Total into total_time. "
+        "4. Extract handwritten Weight into heat_weight_kg (in kg, e.g. 17880). "
+        "5. Extract handwritten Unit (e.g. 653) into p_ton_units, and compute h_total_unit = round(p_ton_units * (heat_weight_kg / 1000.0), 1) if p_ton_units < 1200 else p_ton_units. "
+        "6. Extract handwritten billet counts: put 125x125 or Strand #2 count into strand2_pcs_expr and 150x150 or Strand #1 count into strand1_pcs_expr."
+    )
+    return call_gemini_with_fallback(client, image, prompt, LadleSlipExtraction)
+
+@st.cache_data(ttl=10, show_spinner=False)
+def _fetch_live_individual_heats():
+    try:
+        sh = get_gsheet_client()
+        if sh:
+            ws = sh.worksheet("individual_heats")
+            recs = ws.get_all_records()
+            if recs:
+                df_h = pd.DataFrame(recs)
+                df_h.to_csv(INDIVIDUAL_HEATS_FILE, index=False)
+                return df_h
+    except Exception:
+        pass
+    return pd.read_csv(INDIVIDUAL_HEATS_FILE) if os.path.exists(INDIVIDUAL_HEATS_FILE) else pd.DataFrame()
+
+def _append_ladle_slip_row(slip: LadleSlipExtraction, sender: str = "Manual Upload"):
+    wt_tons = round(slip.heat_weight_kg / 1000.0, 3) if slip.heat_weight_kg > 100 else round(slip.heat_weight_kg, 3)
+    row = {
+        "Date": normalize_date_str(slip.report_date),
+        "Heat_No": str(slip.sr_no).strip(),
+        "Grade": str(slip.grade).strip() or "GIRDER",
+        "ON_Time": slip.time_on,
+        "OFF_Time": slip.time_off,
+        "Total_Time": slip.total_time,
+        "Heat_Weight_T": wt_tons,
+        "P_Ton_Units": slip.p_ton_units,
+        "Total_Units": slip.h_total_unit,
+        "Strand2_PCS": slip.strand2_pcs_expr,
+        "Strand1_PCS": slip.strand1_pcs_expr,
+        "C": slip.c_pct, "Si": slip.si_pct, "Mn": slip.mn_pct,
+        "P": slip.p_pct, "S": slip.s_pct, "Cr": slip.cr_pct,
+        "Cu": slip.cu_pct, "Sn": slip.sn_pct,
+        "Sender": sender,
+    }
+    df_existing = load_csv(INDIVIDUAL_HEATS_FILE)
+    df_new = pd.concat([df_existing, pd.DataFrame([row])], ignore_index=True)
+    df_new.to_csv(INDIVIDUAL_HEATS_FILE, index=False)
+    try:
+        sh = get_gsheet_client()
+        if sh:
+            tabs = {ws.title: ws for ws in sh.worksheets()}
+            ws = tabs["individual_heats"] if "individual_heats" in tabs else sh.add_worksheet(title="individual_heats", rows="2000", cols="25")
+            if not ws.get_all_values():
+                ws.append_row(list(row.keys()))
+            ws.append_row([str(v) for v in row.values()])
+    except Exception:
+        pass
+    _fetch_live_individual_heats.clear()
+
 # TAB 1: STREAMLINED SINGLE DAY LAB UPLOAD PAGE
 with tab_single:
+    with st.expander("🧪 Individual Ladle Spectrometer Slips (Rana Shafiq Live Shift Feed -> Final Day Report)", expanded=True):
+        l_col1, l_col2 = st.columns([3, 1])
+        with l_col1:
+            ladle_files = st.file_uploader(
+                "Upload Individual Ladle Slip(s) (Sample Analysis Data + Handwritten Notes)",
+                type=["jpg", "jpeg", "png"],
+                accept_multiple_files=True,
+                key="ladle_slip_up",
+            )
+        with l_col2:
+            st.write("")
+            st.write("")
+            ladle_btn = st.button("🔬 Add Ladle Slip(s)", use_container_width=True, disabled=not (ladle_files and api_key))
+
+        if ladle_files and ladle_btn and api_key:
+            client = genai.Client(api_key=api_key)
+            for lf in ladle_files:
+                with st.spinner(f"Reading ladle slip {lf.name}..."):
+                    try:
+                        slip = extract_ladle_slip(client, Image.open(lf))
+                        _append_ladle_slip_row(slip, sender="Manual Upload")
+                        st.toast(f"Added Heat #{slip.sr_no} ({slip.report_date})", icon="✅")
+                    except Exception as e:
+                        st.error(f"Ladle slip error ({lf.name}): {e}")
+            st.rerun()
+
+        live_heats_df = _fetch_live_individual_heats()
+        if not live_heats_df.empty and "Date" in live_heats_df.columns:
+            live_heats_df["Date"] = live_heats_df["Date"].apply(normalize_date_str)
+            avail_dates = sorted(live_heats_df["Date"].dropna().unique().tolist(), reverse=True)
+            c_d1, c_d2 = st.columns([2, 2])
+            sel_ladle_date = c_d1.selectbox("Select Shift Date to Review / Compile", avail_dates, key="sel_ladle_date")
+            day_slips = live_heats_df[live_heats_df["Date"] == sel_ladle_date].copy()
+            st.dataframe(day_slips, use_container_width=True, hide_index=True)
+
+            with c_d2:
+                st.write("")
+                st.write("")
+                if st.button(f"📊 Compile Final Day Report ({sel_ladle_date} • {len(day_slips)} Heats)", type="primary", use_container_width=True):
+                    compiled_heats = []
+                    for _, r in day_slips.iterrows():
+                        wt = float(pd.to_numeric(r.get("Heat_Weight_T", r.get("Weight_Kg", 0)), errors="coerce") or 0)
+                        if wt > 100:
+                            wt = round(wt / 1000.0, 3)
+                        ptu = float(pd.to_numeric(r.get("P_Ton_Units", r.get("Power_Units", 0)), errors="coerce") or 0)
+                        tot_u = float(pd.to_numeric(r.get("Total_Units", 0)), errors="coerce") or 0)
+                        if tot_u == 0 and ptu > 0:
+                            tot_u = round(ptu * wt, 1) if ptu < 1200 else ptu
+                        compiled_heats.append(HeatRow(
+                            sr_no=str(r.get("Heat_No", len(compiled_heats)+1)),
+                            time_on=str(r.get("ON_Time", "")),
+                            time_off=str(r.get("OFF_Time", "")),
+                            total_time=str(r.get("Total_Time", "")),
+                            frequency=460,
+                            c_pct=float(pd.to_numeric(r.get("C", 0), errors="coerce") or 0),
+                            si_pct=float(pd.to_numeric(r.get("Si", 0), errors="coerce") or 0),
+                            mn_pct=float(pd.to_numeric(r.get("Mn", 0), errors="coerce") or 0),
+                            p_pct=float(pd.to_numeric(r.get("P", 0), errors="coerce") or 0),
+                            s_pct=float(pd.to_numeric(r.get("S", 0), errors="coerce") or 0),
+                            cr_pct=float(pd.to_numeric(r.get("Cr", 0), errors="coerce") or 0),
+                            cu_pct=float(pd.to_numeric(r.get("Cu", 0), errors="coerce") or 0),
+                            sn_pct=float(pd.to_numeric(r.get("Sn", 0), errors="coerce") or 0),
+                            grade=str(r.get("Grade", "GIRDER")) or "GIRDER",
+                            strand2_pcs_expr=str(r.get("Strand2_PCS", r.get("Billet_125x125_PCS", "0"))),
+                            strand2_weight=0.0,
+                            strand1_pcs_expr=str(r.get("Strand1_PCS", r.get("Billet_150x150_PCS", "0"))),
+                            strand1_weight=0.0,
+                            heat_weight=wt,
+                            si_mn=0.0,
+                            mill_scale=0.0,
+                            p_ton_units=ptu,
+                            h_total_unit=tot_u,
+                            furnace_temp=1700,
+                            ladle_temp=1650,
+                            purging="YES",
+                            lpd="YES",
+                        ))
+                    st.session_state["report_data"] = DailyLabReport(
+                        report_date=sel_ladle_date,
+                        heats=compiled_heats,
+                        opening_simn=0.0,
+                        consumed_simn=0.0,
+                        to_date_production=round(sum(h.heat_weight for h in compiled_heats), 3),
+                        wapda_off=0,
+                        wapda_on=0,
+                        solar_units=0.0,
+                    )
+                    st.toast(f"Compiled {len(compiled_heats)} heats for {sel_ladle_date}! Review below & click Save to History.", icon="📊")
+                    st.rerun()
+        else:
+            st.caption("No individual ladle slips logged yet—upload a slip above or wait for Rana Shafiq to send one on WhatsApp.")
+
+    st.divider()
     up_col1, up_col2 = st.columns([3, 1])
     with up_col1:
         uploaded_file = st.file_uploader("Upload Single Daily Lab Report Photo", type=["jpg", "jpeg", "png"])
@@ -2481,6 +2661,7 @@ with tab_store:
                     Heats=("sr_no", "count"),
                     Tons=("Calc_Heat_Weight", "sum"),
                     Units=("h_total_unit", "sum"),
+
                     SiMn_kg=("si_mn", "sum"),
                 )
                 g_cost["Units/Ton"] = (g_cost["Units"] / g_cost["Tons"]).round(1)
