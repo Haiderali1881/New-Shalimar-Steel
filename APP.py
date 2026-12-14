@@ -1525,6 +1525,13 @@ def _build_daily_report_from_slips(sel_ladle_date: str, day_slips: pd.DataFrame)
         solar_units=0.0,
     )
 
+def _purge_dates_from_history(dates_to_drop):
+    for fn in [DAILY_HISTORY_FILE, HEATS_HISTORY_FILE]:
+        df_tmp = load_csv(fn)
+        if not df_tmp.empty and "Date" in df_tmp.columns:
+            df_tmp = df_tmp[~df_tmp["Date"].astype(str).apply(normalize_date_str).isin(dates_to_drop)]
+            df_tmp.to_csv(fn, index=False)
+
 def _auto_sync_live_ladle_slips_to_history():
     live_h = _fetch_live_individual_heats()
     if live_h.empty or "Date" not in live_h.columns:
@@ -1539,6 +1546,7 @@ def _auto_sync_live_ladle_slips_to_history():
         cur_count = len(existing_h[existing_h["Date"].astype(str).apply(normalize_date_str) == d_str]) if (not existing_h.empty and "Date" in existing_h.columns) else 0
         cur_tons = pd.to_numeric(existing_d[existing_d["Date"].astype(str).apply(normalize_date_str) == d_str]["Total_Production_Tons"], errors="coerce").sum() if (not existing_d.empty and "Date" in existing_d.columns and "Total_Production_Tons" in existing_d.columns) else 0
         if len(grp) > cur_count or (len(grp) > 0 and cur_tons == 0):
+            _purge_dates_from_history([d_str])
             rep = _build_daily_report_from_slips(d_str, grp)
             df_p = process_heats_df(rep.heats)
             save_all_records(rep, df_p)
