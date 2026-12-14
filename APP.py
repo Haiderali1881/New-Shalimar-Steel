@@ -1486,32 +1486,46 @@ with tab_single:
                 st.write("")
                 if st.button(f"📊 Compile Final Day Report ({sel_ladle_date} • {len(day_slips)} Heats)", type="primary", use_container_width=True):
                     compiled_heats = []
+                    def _num(row, *keys):
+                        for k in keys:
+                            if k in row and pd.notna(row[k]) and str(row[k]).strip() != "":
+                                val = pd.to_numeric(row[k], errors="coerce")
+                                if pd.notna(val):
+                                    return float(val)
+                        return 0.0
+                    def _str(row, *keys, default=""):
+                        for k in keys:
+                            if k in row and pd.notna(row[k]) and str(row[k]).strip() not in ("", "None", "nan"):
+                                return str(row[k]).strip()
+                        return default
                     for _, r in day_slips.iterrows():
-                        wt = float(pd.to_numeric(r.get("Heat_Weight_T", r.get("Weight_Kg", 0)), errors="coerce") or 0)
+                        wt = _num(r, "Weight_Kg", "Heat_Weight_T")
                         if wt > 100:
                             wt = round(wt / 1000.0, 3)
-                        ptu = float(pd.to_numeric(r.get("P_Ton_Units", r.get("Power_Units", 0)), errors="coerce") or 0)
-                        tot_u = float(pd.to_numeric(r.get("Total_Units", 0), errors="coerce") or 0)
+                        ptu = _num(r, "Power_Units", "P_Ton_Units")
+                        tot_u = _num(r, "Total_Units")
                         if tot_u == 0 and ptu > 0:
                             tot_u = round(ptu * wt, 1) if ptu < 1200 else ptu
+                        raw_grade = _str(r, "Sample_Grade", "Grade", default="GIRDER")
+                        grade_clean = "GIRDER" if "GIRDER" in raw_grade.upper() or "LOW ALLOY" in raw_grade.upper() else raw_grade
                         compiled_heats.append(HeatRow(
-                            sr_no=str(r.get("Heat_No", len(compiled_heats)+1)),
-                            time_on=str(r.get("ON_Time", "")),
-                            time_off=str(r.get("OFF_Time", "")),
-                            total_time=str(r.get("Total_Time", "")),
+                            sr_no=_str(r, "Heat_No", default=str(len(compiled_heats)+1)),
+                            time_on=_str(r, "Time_ON", "ON_Time"),
+                            time_off=_str(r, "Time_OFF", "OFF_Time"),
+                            total_time=_str(r, "Total_Duration", "Total_Time"),
                             frequency=460,
-                            c_pct=float(pd.to_numeric(r.get("C", 0), errors="coerce") or 0),
-                            si_pct=float(pd.to_numeric(r.get("Si", 0), errors="coerce") or 0),
-                            mn_pct=float(pd.to_numeric(r.get("Mn", 0), errors="coerce") or 0),
-                            p_pct=float(pd.to_numeric(r.get("P", 0), errors="coerce") or 0),
-                            s_pct=float(pd.to_numeric(r.get("S", 0), errors="coerce") or 0),
-                            cr_pct=float(pd.to_numeric(r.get("Cr", 0), errors="coerce") or 0),
-                            cu_pct=float(pd.to_numeric(r.get("Cu", 0), errors="coerce") or 0),
-                            sn_pct=float(pd.to_numeric(r.get("Sn", 0), errors="coerce") or 0),
-                            grade=str(r.get("Grade", "GIRDER")) or "GIRDER",
-                            strand2_pcs_expr=str(r.get("Strand2_PCS", r.get("Billet_125x125_PCS", "0"))),
+                            c_pct=_num(r, "C_pct", "C"),
+                            si_pct=_num(r, "Si_pct", "Si"),
+                            mn_pct=_num(r, "Mn_pct", "Mn"),
+                            p_pct=_num(r, "P_pct", "P"),
+                            s_pct=_num(r, "S_pct", "S"),
+                            cr_pct=_num(r, "Cr_pct", "Cr"),
+                            cu_pct=_num(r, "Cu_pct", "Cu"),
+                            sn_pct=_num(r, "Sn_pct", "Sn"),
+                            grade=grade_clean,
+                            strand2_pcs_expr=_str(r, "Billet_125x125", "Strand2_PCS", default="0"),
                             strand2_weight=0.0,
-                            strand1_pcs_expr=str(r.get("Strand1_PCS", r.get("Billet_150x150_PCS", "0"))),
+                            strand1_pcs_expr=_str(r, "Billet_150x150", "Strand1_PCS", default="0"),
                             strand1_weight=0.0,
                             heat_weight=wt,
                             si_mn=0.0,
