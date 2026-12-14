@@ -1444,6 +1444,88 @@ def _append_ladle_slip_row(slip: LadleSlipExtraction, sender: str = "Manual Uplo
         pass
     _fetch_live_individual_heats.clear()
 
+
+def _build_daily_report_from_slips(sel_ladle_date: str, day_slips: pd.DataFrame) -> DailyLabReport:
+    compiled_heats = []
+    def _num(row, *keys):
+        for k in keys:
+            if k in row and pd.notna(row[k]) and str(row[k]).strip() != "":
+                val = pd.to_numeric(row[k], errors="coerce")
+                if pd.notna(val):
+                    return float(val)
+        return 0.0
+    def _str(row, *keys, default=""):
+        for k in keys:
+            if k in row and pd.notna(row[k]) and str(row[k]).strip() not in ("", "None", "nan"):
+                return str(row[k]).strip()
+        return default
+    for _, r in day_slips.iterrows():
+        wt = _num(r, "Weight_Kg", "Heat_Weight_T")
+        if wt > 100:
+            wt = round(wt / 1000.0, 3)
+        ptu = _num(r, "Power_Units", "P_Ton_Units")
+        tot_u = _num(r, "Total_Units")
+        if tot_u == 0 and ptu > 0:
+            tot_u = round(ptu * wt, 1) if ptu < 1200 else ptu
+        raw_grade = _str(r, "Sample_Grade", "Grade", default="GIRDER")
+        grade_clean = "GIRDER" if "GIRDER" in raw_grade.upper() or "LOW ALLOY" in raw_grade.upper() else raw_grade
+        compiled_heats.append(HeatRow(
+            sr_no=_str(r, "Heat_No", default=str(len(compiled_heats)+1)),
+            time_on=_str(r, "Time_ON", "ON_Time"),
+            time_off=_str(r, "Time_OFF", "OFF_Time"),
+            total_time=_str(r, "Total_Duration", "Total_Time"),
+            frequency=460,
+            c_pct=_num(r, "C_pct", "C"),
+            si_pct=_num(r, "Si_pct", "Si"),
+            mn_pct=_num(r, "Mn_pct", "Mn"),
+            p_pct=_num(r, "P_pct", "P"),
+            s_pct=_num(r, "S_pct", "S"),
+            cr_pct=_num(r, "Cr_pct", "Cr"),
+            cu_pct=_num(r, "Cu_pct", "Cu"),
+            sn_pct=_num(r, "Sn_pct", "Sn"),
+            grade=grade_clean,
+            strand2_pcs_expr=_str(r, "Billet_125x125", "Strand2_PCS", default="0"),
+            strand2_weight=0.0,
+            strand1_pcs_expr=_str(r, "Billet_150x150", "Strand1_PCS", default="0"),
+            strand1_weight=0.0,
+            heat_weight=wt,
+            si_mn=0.0,
+            mill_scale=0.0,
+            p_ton_units=ptu,
+            h_total_unit=tot_u,
+            furnace_temp=1700,
+            ladle_temp=1650,
+            purging="YES",
+            lpd="YES",
+        ))
+    return DailyLabReport(
+        report_date=sel_ladle_date,
+        heats=compiled_heats,
+        opening_simn=0.0,
+        consumed_simn=0.0,
+        to_date_production=round(sum(h.heat_weight for h in compiled_heats), 3),
+        wapda_off=0,
+        wapda_on=0,
+        solar_units=0.0,
+    )
+
+def _auto_sync_live_ladle_slips_to_history():
+    live_h = _fetch_live_individual_heats()
+    if live_h.empty or "Date" not in live_h.columns:
+        return
+    live_h = live_h.copy()
+    live_h["Date"] = live_h["Date"].apply(normalize_date_str)
+    existing_d = load_csv(DAILY_HISTORY_FILE)
+    existing_h = load_csv(HEATS_HISTORY_FILE)
+    for d_str, grp in live_h.groupby("Date"):
+        if not d_str or d_str == "None":
+            continue
+        cur_count = len(existing_h[existing_h["Date"].astype(str).apply(normalize_date_str) == d_str]) if (not existing_h.empty and "Date" in existing_h.columns) else 0
+        if len(grp) > cur_count:
+            rep = _build_daily_report_from_slips(d_str, grp)
+            df_p = process_heats_df(rep.heats)
+            save_all_records(rep, df_p)
+
 # TAB 1: STREAMLINED SINGLE DAY LAB UPLOAD PAGE
 with tab_single:
     with st.expander("🧪 Individual Ladle Spectrometer Slips (Rana Shafiq Live Shift Feed -> Final Day Report)", expanded=True):
@@ -1484,70 +1566,12 @@ with tab_single:
             with c_d2:
                 st.write("")
                 st.write("")
-                if st.button(f"📊 Compile Final Day Report ({sel_ladle_date} • {len(day_slips)} Heats)", type="primary", use_container_width=True):
-                    compiled_heats = []
-                    def _num(row, *keys):
-                        for k in keys:
-                            if k in row and pd.notna(row[k]) and str(row[k]).strip() != "":
-                                val = pd.to_numeric(row[k], errors="coerce")
-                                if pd.notna(val):
-                                    return float(val)
-                        return 0.0
-                    def _str(row, *keys, default=""):
-                        for k in keys:
-                            if k in row and pd.notna(row[k]) and str(row[k]).strip() not in ("", "None", "nan"):
-                                return str(row[k]).strip()
-                        return default
-                    for _, r in day_slips.iterrows():
-                        wt = _num(r, "Weight_Kg", "Heat_Weight_T")
-                        if wt > 100:
-                            wt = round(wt / 1000.0, 3)
-                        ptu = _num(r, "Power_Units", "P_Ton_Units")
-                        tot_u = _num(r, "Total_Units")
-                        if tot_u == 0 and ptu > 0:
-                            tot_u = round(ptu * wt, 1) if ptu < 1200 else ptu
-                        raw_grade = _str(r, "Sample_Grade", "Grade", default="GIRDER")
-                        grade_clean = "GIRDER" if "GIRDER" in raw_grade.upper() or "LOW ALLOY" in raw_grade.upper() else raw_grade
-                        compiled_heats.append(HeatRow(
-                            sr_no=_str(r, "Heat_No", default=str(len(compiled_heats)+1)),
-                            time_on=_str(r, "Time_ON", "ON_Time"),
-                            time_off=_str(r, "Time_OFF", "OFF_Time"),
-                            total_time=_str(r, "Total_Duration", "Total_Time"),
-                            frequency=460,
-                            c_pct=_num(r, "C_pct", "C"),
-                            si_pct=_num(r, "Si_pct", "Si"),
-                            mn_pct=_num(r, "Mn_pct", "Mn"),
-                            p_pct=_num(r, "P_pct", "P"),
-                            s_pct=_num(r, "S_pct", "S"),
-                            cr_pct=_num(r, "Cr_pct", "Cr"),
-                            cu_pct=_num(r, "Cu_pct", "Cu"),
-                            sn_pct=_num(r, "Sn_pct", "Sn"),
-                            grade=grade_clean,
-                            strand2_pcs_expr=_str(r, "Billet_125x125", "Strand2_PCS", default="0"),
-                            strand2_weight=0.0,
-                            strand1_pcs_expr=_str(r, "Billet_150x150", "Strand1_PCS", default="0"),
-                            strand1_weight=0.0,
-                            heat_weight=wt,
-                            si_mn=0.0,
-                            mill_scale=0.0,
-                            p_ton_units=ptu,
-                            h_total_unit=tot_u,
-                            furnace_temp=1700,
-                            ladle_temp=1650,
-                            purging="YES",
-                            lpd="YES",
-                        ))
-                    st.session_state["report_data"] = DailyLabReport(
-                        report_date=sel_ladle_date,
-                        heats=compiled_heats,
-                        opening_simn=0.0,
-                        consumed_simn=0.0,
-                        to_date_production=round(sum(h.heat_weight for h in compiled_heats), 3),
-                        wapda_off=0,
-                        wapda_on=0,
-                        solar_units=0.0,
-                    )
-                    st.toast(f"Compiled {len(compiled_heats)} heats for {sel_ladle_date}! Review below & click Save to History.", icon="📊")
+                if st.button(f"📊 Compile & Save Final Day Report ({sel_ladle_date} • {len(day_slips)} Heats)", type="primary", use_container_width=True):
+                    rep = _build_daily_report_from_slips(sel_ladle_date, day_slips)
+                    df_rep = process_heats_df(rep.heats)
+                    save_all_records(rep, df_rep)
+                    st.session_state["report_data"] = rep
+                    st.toast(f"Compiled & saved {len(rep.heats)} heats for {sel_ladle_date} to Plant Overview!", icon="✅")
                     st.rerun()
         else:
             st.caption("No individual ladle slips logged yet—upload a slip above or wait for Rana Shafiq to send one on WhatsApp.")
