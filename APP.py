@@ -2999,7 +2999,9 @@ with tab_gate:
 
 
                 sec_df["Category"] = sec_df.apply(_classify_gate_row, axis=1)
-                sec_df["Dir_Clean"] = sec_df["Direction"].astype(str).str.strip().str.upper()
+                sec_df.columns = [str(c).strip() for c in sec_df.columns]
+                dir_col = next((c for c in sec_df.columns if c.lower() == "direction"), None)
+                sec_df["Dir_Clean"] = sec_df[dir_col].astype(str).str.strip().str.upper() if dir_col else "CHECK"
 
                 emp_df = sec_df[sec_df["Category"] == "Employee"]
                 veh_df = sec_df[sec_df["Category"] == "Vehicle"]
