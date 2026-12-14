@@ -731,6 +731,22 @@ def get_gsheet_client():
     except Exception as e:
         st.sidebar.error(f"GSheet Error: {e}")
         return None
+def _safe_sheet_df(ws):
+    vals = ws.get_all_values()
+    if not vals or len(vals) < 2:
+        return pd.DataFrame()
+    raw_headers = [str(h).strip() or f"col_{i}" for i, h in enumerate(vals[0])]
+    seen = {}
+    clean_headers = []
+    for h in raw_headers:
+        if h in seen:
+            seen[h] += 1
+            clean_headers.append(f"{h}_{seen[h]}")
+        else:
+            seen[h] = 0
+            clean_headers.append(h)
+    return pd.DataFrame(vals[1:], columns=clean_headers)
+
 def sync_from_gsheets_once(force=False):
     now_ts = time.time()
     last_pull = st.session_state.get("gsheet_last_pull", 0)
@@ -744,9 +760,9 @@ def sync_from_gsheets_once(force=False):
         for fname in ALL_CSV_TABLES:
             tab_name = fname.replace(".csv", "")[:30]
             if tab_name in existing_tabs:
-                records = existing_tabs[tab_name].get_all_records()
-                if records:
-                    pd.DataFrame(records).to_csv(fname, index=False)
+                df_tab = _safe_sheet_df(existing_tabs[tab_name])
+                if not df_tab.empty:
+                    df_tab.to_csv(fname, index=False)
         st.session_state["gsheet_pulled"] = True
         st.session_state["gsheet_last_pull"] = now_ts
     except Exception as e:
@@ -768,9 +784,9 @@ def push_all_to_gsheets():
                     df_up = df_local
                 else:
                     ws = existing_tabs[tab_name]
-                    remote_recs = ws.get_all_records()
-                    if remote_recs:
-                        df_rem = pd.DataFrame(remote_recs).fillna("")
+                    df_rem = _safe_sheet_df(ws)
+                    if not df_rem.empty:
+                        df_rem = df_rem.fillna("")
                         df_up = pd.concat([df_rem, df_local], ignore_index=True).drop_duplicates(keep="last")
                     else:
                         df_up = df_local
@@ -2927,9 +2943,8 @@ with tab_gate:
             sh = get_gsheet_client()
             if sh:
                 ws = sh.worksheet("security_gate_log")
-                recs = ws.get_all_records()
-                if recs:
-                    df_live = pd.DataFrame(recs)
+                df_live = _safe_sheet_df(ws)
+                if not df_live.empty:
                     df_live.to_csv(SECURITY_LOG_FILE, index=False)
                     return df_live
         except Exception:
