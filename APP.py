@@ -1491,7 +1491,7 @@ with tab_single:
                         if wt > 100:
                             wt = round(wt / 1000.0, 3)
                         ptu = float(pd.to_numeric(r.get("P_Ton_Units", r.get("Power_Units", 0)), errors="coerce") or 0)
-                        tot_u = float(pd.to_numeric(r.get("Total_Units", 0)), errors="coerce") or 0)
+                        tot_u = float(pd.to_numeric(r.get("Total_Units", 0), errors="coerce") or 0)
                         if tot_u == 0 and ptu > 0:
                             tot_u = round(ptu * wt, 1) if ptu < 1200 else ptu
                         compiled_heats.append(HeatRow(
