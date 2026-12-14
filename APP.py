@@ -1521,7 +1521,8 @@ def _auto_sync_live_ladle_slips_to_history():
         if not d_str or d_str == "None":
             continue
         cur_count = len(existing_h[existing_h["Date"].astype(str).apply(normalize_date_str) == d_str]) if (not existing_h.empty and "Date" in existing_h.columns) else 0
-        if len(grp) > cur_count:
+        cur_tons = pd.to_numeric(existing_d[existing_d["Date"].astype(str).apply(normalize_date_str) == d_str]["Total_Production_Tons"], errors="coerce").sum() if (not existing_d.empty and "Date" in existing_d.columns and "Total_Production_Tons" in existing_d.columns) else 0
+        if len(grp) > cur_count or (len(grp) > 0 and cur_tons == 0):
             rep = _build_daily_report_from_slips(d_str, grp)
             df_p = process_heats_df(rep.heats)
             save_all_records(rep, df_p)
