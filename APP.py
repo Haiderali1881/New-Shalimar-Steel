@@ -1033,8 +1033,11 @@ def _safe_sheet_df(ws):
     vals = ws.get_all_values()
     if not vals:
         return pd.DataFrame()
-    if getattr(ws, "title", "") == "security_gate_log" and "Direction" not in [str(x).strip() for x in vals[0]]:
-        data_rows = vals
+    if getattr(ws, "title", "") == "security_gate_log":
+        has_hdr = str(vals[0][0]).strip().lower() == "date"
+        data_rows = vals[1:] if has_hdr else vals
+        if not data_rows:
+            return pd.DataFrame(columns=EXPECTED_GATE_HEADERS)
         cols = EXPECTED_GATE_HEADERS[: max(len(r) for r in data_rows)]
         padded = [r[: len(cols)] + [""] * max(0, len(cols) - len(r)) for r in data_rows]
         return pd.DataFrame(padded, columns=cols)
