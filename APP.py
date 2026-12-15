@@ -1,3 +1,8 @@
+from google.oauth2.service_account import Credentials
+import gspread
+import numpy as np
+import cv2
+import json
 import streamlit as st
 import pandas as pd
 from PIL import Image
@@ -12,7 +17,6 @@ from reportlab.lib import colors
 import pypdfium2 as pdfium
 import io
 import os
-import re
 import time
 import zipfile
 
@@ -25,6 +29,7 @@ COMMERCIAL_DAILY_FILE = "commercial_daily_history.csv"
 BILLET_DISPATCH_FILE = "billet_dispatch_history.csv"
 STORE_ITEMS_FILE = "store_inventory_items.csv"
 STORE_SUMMARY_FILE = "store_department_summary.csv"
+
 
 # 1. Data Schemas
 class HeatRow(BaseModel):
@@ -56,11 +61,13 @@ class HeatRow(BaseModel):
     purging: str
     lpd: str
 
+
 class WaterMetric(BaseModel):
     parameter: str
     inlet: str
     outlet: str
     standard: str
+
 
 class DailyLabReport(BaseModel):
     report_date: str
@@ -73,6 +80,7 @@ class DailyLabReport(BaseModel):
     solar_units: float = 0.0
     water_report: list[WaterMetric] = []
     remarks: list[str] = []
+
 
 class ScrapVehicleRow(BaseModel):
     sr_no: int
@@ -88,6 +96,7 @@ class ScrapVehicleRow(BaseModel):
     note_urdu: str = ""
     note_english: str = ""
 
+
 class DailyScrapReport(BaseModel):
     report_date: str
     vehicles: list[ScrapVehicleRow]
@@ -96,6 +105,7 @@ class DailyScrapReport(BaseModel):
     production_kg: float = 0.0
     remaining_balance_kg: float = 0.0
 
+
 class BilletDispatchRow(BaseModel):
     party_name: str
     billet_grade: str
@@ -103,6 +113,7 @@ class BilletDispatchRow(BaseModel):
     billet_details: str
     pcs: int
     weight_kg: float
+
 
 class MasterCommercialReport(BaseModel):
     report_date: str
@@ -130,6 +141,7 @@ class MasterCommercialReport(BaseModel):
     manganese_consumed_kg: float = 0.0
     manganese_closing_kg: float = 0.0
 
+
 class StoreItemRow(BaseModel):
     item_urdu: str
     item_english: str
@@ -145,11 +157,13 @@ class StoreItemRow(BaseModel):
     closing_amount: float = 0.0
     reorder_flag: bool = False
 
+
 class StoreDeptSummary(BaseModel):
     department_urdu: str
     department_english: str
     qty: float = 0.0
     amount: float = 0.0
+
 
 class MasterStoreReport(BaseModel):
     report_date: str
@@ -160,13 +174,16 @@ class MasterStoreReport(BaseModel):
     grand_consumed_amount: float = 0.0
     grand_closing_amount: float = 0.0
 
+
 # 2. Helper Functions (Exact Unrounded Math, Date & Grade Normalization)
 def parse_pcs(expr: str) -> int:
-    return sum(int(i) for i in re.findall(r'\d+', str(expr)))
+    return sum(int(i) for i in re.findall(r"\d+", str(expr)))
+
 
 def sort_key_sr(val):
-    nums = re.findall(r'\d+', str(val))
+    nums = re.findall(r"\d+", str(val))
     return int(nums[0]) if nums else 0
+
 
 def normalize_date_str(d_str: str) -> str:
     s = str(d_str).strip().replace("/", "-").replace(".", "-")
@@ -179,6 +196,7 @@ def normalize_date_str(d_str: str) -> str:
         parts[0] = parts[0].zfill(2)
         parts[1] = parts[1].zfill(2)
     return "-".join(parts)
+
 
 def normalize_grade(g: str) -> str:
     s = str(g).strip().upper().replace(" ", "").replace("-", "").replace(".", "")
@@ -196,6 +214,7 @@ def normalize_grade(g: str) -> str:
         return "G-60"
     return str(g).strip().upper()
 
+
 def check_billet_weight(pcs: int, actual_wt: float) -> str:
     if pcs == 0:
         return "OK"
@@ -204,6 +223,7 @@ def check_billet_weight(pcs: int, actual_wt: float) -> str:
     if abs(actual_wt - w1) <= 0.15 or abs(actual_wt - w2) <= 0.15:
         return "✅ Match"
     return f"⚠️ ({w1}/{w2})"
+
 
 def process_heats_df(heats: list[HeatRow]) -> pd.DataFrame:
     sorted_heats = sorted(heats, key=lambda h: sort_key_sr(h.sr_no))
@@ -217,6 +237,8 @@ def process_heats_df(heats: list[HeatRow]) -> pd.DataFrame:
     df["S1_Verify"] = df.apply(lambda r: check_billet_weight(r["S1_Total_PCS"], r["strand1_weight"]), axis=1)
     df["Calc_Heat_Weight"] = df["strand2_weight"] + df["strand1_weight"]
     return df
+
+
 def build_company_excel(data: DailyLabReport, df: pd.DataFrame, water_df: pd.DataFrame) -> bytes:
     wb = openpyxl.Workbook()
     ws = wb.active
@@ -244,11 +266,33 @@ def build_company_excel(data: DailyLabReport, df: pd.DataFrame, water_df: pd.Dat
     ws["A2"].alignment = center
 
     headers = [
-        "Sr#", "Time On", "Time Off", "Total Time", "Freq",
-        "C%", "Si%", "Mn%", "P%", "S%", "Cr%", "Cu%", "Sn%", "Grade",
-        "S2 PCS", "S2 Count", "S2 Wt", "S1 PCS", "S1 Count", "S1 Wt",
-        "Heat Wt", "Si-Mn", "Mill Scale", "P.Ton Units", "H.Total Unit",
-        "Furnace Temp", "Ladle Temp"
+        "Sr#",
+        "Time On",
+        "Time Off",
+        "Total Time",
+        "Freq",
+        "C%",
+        "Si%",
+        "Mn%",
+        "P%",
+        "S%",
+        "Cr%",
+        "Cu%",
+        "Sn%",
+        "Grade",
+        "S2 PCS",
+        "S2 Count",
+        "S2 Wt",
+        "S1 PCS",
+        "S1 Count",
+        "S1 Wt",
+        "Heat Wt",
+        "Si-Mn",
+        "Mill Scale",
+        "P.Ton Units",
+        "H.Total Unit",
+        "Furnace Temp",
+        "Ladle Temp",
     ]
     header_row = 4
     for col_idx, h in enumerate(headers, start=1):
@@ -261,12 +305,33 @@ def build_company_excel(data: DailyLabReport, df: pd.DataFrame, water_df: pd.Dat
     curr_row = 5
     for _, r in df.iterrows():
         row_vals = [
-            r["sr_no"], r["time_on"], r["time_off"], r["total_time"], r["frequency"],
-            r["c_pct"], r["si_pct"], r["mn_pct"], r["p_pct"], r["s_pct"], r["cr_pct"], r["cu_pct"], r["sn_pct"], r["Grade_Category"],
-            r["strand2_pcs_expr"], r["S2_Total_PCS"], r["strand2_weight"],
-            r["strand1_pcs_expr"], r["S1_Total_PCS"], r["strand1_weight"],
-            r["Calc_Heat_Weight"], r["si_mn"], r["mill_scale"], r["p_ton_units"], r["h_total_unit"],
-            r["furnace_temp"], r["ladle_temp"]
+            r["sr_no"],
+            r["time_on"],
+            r["time_off"],
+            r["total_time"],
+            r["frequency"],
+            r["c_pct"],
+            r["si_pct"],
+            r["mn_pct"],
+            r["p_pct"],
+            r["s_pct"],
+            r["cr_pct"],
+            r["cu_pct"],
+            r["sn_pct"],
+            r["Grade_Category"],
+            r["strand2_pcs_expr"],
+            r["S2_Total_PCS"],
+            r["strand2_weight"],
+            r["strand1_pcs_expr"],
+            r["S1_Total_PCS"],
+            r["strand1_weight"],
+            r["Calc_Heat_Weight"],
+            r["si_mn"],
+            r["mill_scale"],
+            r["p_ton_units"],
+            r["h_total_unit"],
+            r["furnace_temp"],
+            r["ladle_temp"],
         ]
         for col_idx, val in enumerate(row_vals, start=1):
             c = ws.cell(row=curr_row, column=col_idx, value=val)
@@ -299,8 +364,22 @@ def build_company_excel(data: DailyLabReport, df: pd.DataFrame, water_df: pd.Dat
     s_row = curr_row + 2
     summary_items = [
         ("Opening Si-Mn", data.opening_simn, "Today Production (Tons)", total_prod, "WAPDA OFF", data.wapda_off),
-        ("Consumed Si-Mn", data.consumed_simn, "To-Date Production", data.to_date_production, "WAPDA ON", data.wapda_on),
-        ("Balance Si-Mn", data.opening_simn - data.consumed_simn, "Furnace Per Ton Units", per_ton_units, "WAPDA Total Units", data.wapda_off - data.wapda_on),
+        (
+            "Consumed Si-Mn",
+            data.consumed_simn,
+            "To-Date Production",
+            data.to_date_production,
+            "WAPDA ON",
+            data.wapda_on,
+        ),
+        (
+            "Balance Si-Mn",
+            data.opening_simn - data.consumed_simn,
+            "Furnace Per Ton Units",
+            per_ton_units,
+            "WAPDA Total Units",
+            data.wapda_off - data.wapda_on,
+        ),
         ("P.Ton Si-Mn", simn_per_ton, "Solar Units", data.solar_units, "Total Heats", len(df)),
     ]
     for idx, (k1, v1, k2, v2, k3, v3) in enumerate(summary_items):
@@ -339,6 +418,7 @@ def build_company_excel(data: DailyLabReport, df: pd.DataFrame, water_df: pd.Dat
     wb.save(out)
     return out.getvalue()
 
+
 def build_company_pdf(data: DailyLabReport, df: pd.DataFrame) -> bytes:
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=15, rightMargin=15, topMargin=20, bottomMargin=20)
@@ -346,34 +426,75 @@ def build_company_pdf(data: DailyLabReport, df: pd.DataFrame) -> bytes:
     elements = []
 
     elements.append(Paragraph("<b>NEW SHALIMAR STEEL INDUSTRIES (PVT) LTD. - UNIT # 3</b>", styles["Title"]))
-    elements.append(Paragraph(f"<b>Daily Lab & Furnace Production Report | Date: {data.report_date}</b>", styles["Normal"]))
+    elements.append(
+        Paragraph(f"<b>Daily Lab & Furnace Production Report | Date: {data.report_date}</b>", styles["Normal"])
+    )
     elements.append(Spacer(1, 10))
 
-    cols = ["Sr#", "On", "Off", "Time", "C%", "Si%", "Mn%", "P%", "S%", "Grade", "S2 Wt", "S1 Wt", "Heat Wt", "Si-Mn", "Units", "F.Temp", "L.Temp"]
+    cols = [
+        "Sr#",
+        "On",
+        "Off",
+        "Time",
+        "C%",
+        "Si%",
+        "Mn%",
+        "P%",
+        "S%",
+        "Grade",
+        "S2 Wt",
+        "S1 Wt",
+        "Heat Wt",
+        "Si-Mn",
+        "Units",
+        "F.Temp",
+        "L.Temp",
+    ]
     table_data = [cols]
     for _, r in df.iterrows():
-        table_data.append([
-            r["sr_no"], r["time_on"], r["time_off"], r["total_time"],
-            r["c_pct"], r["si_pct"], r["mn_pct"], r["p_pct"], r["s_pct"], r["Grade_Category"],
-            r["strand2_weight"], r["strand1_weight"], r["Calc_Heat_Weight"], r["si_mn"],
-            r["h_total_unit"], r["furnace_temp"], r["ladle_temp"]
-        ])
+        table_data.append(
+            [
+                r["sr_no"],
+                r["time_on"],
+                r["time_off"],
+                r["total_time"],
+                r["c_pct"],
+                r["si_pct"],
+                r["mn_pct"],
+                r["p_pct"],
+                r["s_pct"],
+                r["Grade_Category"],
+                r["strand2_weight"],
+                r["strand1_weight"],
+                r["Calc_Heat_Weight"],
+                r["si_mn"],
+                r["h_total_unit"],
+                r["furnace_temp"],
+                r["ladle_temp"],
+            ]
+        )
 
     total_prod = float(df["Calc_Heat_Weight"].sum())
     total_units = float(df["h_total_unit"].sum())
     per_ton = (total_units / total_prod) if total_prod else 0
-    table_data.append(["TOTAL", "", "", "", "", "", "", "", "", "", "", "", total_prod, float(df["si_mn"].sum()), total_units, "", ""])
+    table_data.append(
+        ["TOTAL", "", "", "", "", "", "", "", "", "", "", "", total_prod, float(df["si_mn"].sum()), total_units, "", ""]
+    )
 
     t = Table(table_data, repeatRows=1)
-    t.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1F4E78")),
-        ("TEXTCOLOR", (0, 0), (-1, 0), colors.whitesmoke),
-        ("FONTSIZE", (0, 0), (-1, -1), 7),
-        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
-        ("GRID", (0, 0), (-1, -1), 0.5, colors.black),
-        ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#D9E1F2")),
-        ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"),
-    ]))
+    t.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1F4E78")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.whitesmoke),
+                ("FONTSIZE", (0, 0), (-1, -1), 7),
+                ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.black),
+                ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#D9E1F2")),
+                ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"),
+            ]
+        )
+    )
     elements.append(t)
     elements.append(Spacer(1, 12))
 
@@ -386,6 +507,8 @@ def build_company_pdf(data: DailyLabReport, df: pd.DataFrame) -> bytes:
     elements.append(Paragraph(summary_text, styles["Normal"]))
     doc.build(elements)
     return buf.getvalue()
+
+
 def save_all_records(data: DailyLabReport, df: pd.DataFrame):
     d_str = normalize_date_str(data.report_date)
     _purge_dates_from_history([d_str])
@@ -397,20 +520,24 @@ def save_all_records(data: DailyLabReport, df: pd.DataFrame):
     per_ton = round(total_units / total_prod, 2) if total_prod else 0.0
     simn_per_ton = round(total_simn / total_prod, 2) if total_prod else 0.0
 
-    daily_row = pd.DataFrame([{
-        "Date": d_str,
-        "Heats": len(df),
-        "Production_Tons": round(total_prod, 3),
-        "Furnace_Total_Units": round(total_units, 1),
-        "Units_Per_Ton": per_ton,
-        "SiMn_Consumed_kg": round(total_simn, 1),
-        "MillScale_Consumed_kg": round(total_ms, 1),
-        "SiMn_Per_Ton": simn_per_ton,
-        "Opening_SiMn": data.opening_simn,
-        "Closing_SiMn": round(data.opening_simn - data.consumed_simn, 1),
-        "WAPDA_Units": max(0, data.wapda_off - data.wapda_on),
-        "Solar_Units": data.solar_units,
-    }])
+    daily_row = pd.DataFrame(
+        [
+            {
+                "Date": d_str,
+                "Heats": len(df),
+                "Production_Tons": round(total_prod, 3),
+                "Furnace_Total_Units": round(total_units, 1),
+                "Units_Per_Ton": per_ton,
+                "SiMn_Consumed_kg": round(total_simn, 1),
+                "MillScale_Consumed_kg": round(total_ms, 1),
+                "SiMn_Per_Ton": simn_per_ton,
+                "Opening_SiMn": data.opening_simn,
+                "Closing_SiMn": round(data.opening_simn - data.consumed_simn, 1),
+                "WAPDA_Units": max(0, data.wapda_off - data.wapda_on),
+                "Solar_Units": data.solar_units,
+            }
+        ]
+    )
 
     d_hist = load_csv(DAILY_HISTORY_FILE)
     if not d_hist.empty and "Date" in d_hist.columns:
@@ -427,6 +554,7 @@ def save_all_records(data: DailyLabReport, df: pd.DataFrame):
         df_to_save.insert(0, "Date", d_str)
         pd.concat([h_hist, df_to_save], ignore_index=True).to_csv(HEATS_HISTORY_FILE, index=False)
 
+
 def save_scrap_records(s_report: DailyScrapReport, v_df: pd.DataFrame):
     clean_date = normalize_date_str(s_report.report_date)
     total_in = float(v_df["weight_kg"].sum())
@@ -439,17 +567,25 @@ def save_scrap_records(s_report: DailyScrapReport, v_df: pd.DataFrame):
         if not match.empty:
             prod_kg = float(match["Production_Tons"].sum()) * 1000.0
 
-    rem_bal = s_report.remaining_balance_kg if s_report.remaining_balance_kg > 0 else (s_report.scrap_opening_balance_kg + total_in - prod_kg)
+    rem_bal = (
+        s_report.remaining_balance_kg
+        if s_report.remaining_balance_kg > 0
+        else (s_report.scrap_opening_balance_kg + total_in - prod_kg)
+    )
 
-    daily_scrap = pd.DataFrame([{
-        "Date": clean_date,
-        "Vehicles": len(v_df),
-        "Total_Scrap_In_kg": total_in,
-        "Total_Scrap_In_Tons": total_in / 1000.0,
-        "Scrap_Opening_Balance_kg": s_report.scrap_opening_balance_kg,
-        "Production_kg": prod_kg,
-        "Remaining_Balance_kg": rem_bal,
-    }])
+    daily_scrap = pd.DataFrame(
+        [
+            {
+                "Date": clean_date,
+                "Vehicles": len(v_df),
+                "Total_Scrap_In_kg": total_in,
+                "Total_Scrap_In_Tons": total_in / 1000.0,
+                "Scrap_Opening_Balance_kg": s_report.scrap_opening_balance_kg,
+                "Production_kg": prod_kg,
+                "Remaining_Balance_kg": rem_bal,
+            }
+        ]
+    )
     if os.path.exists(SCRAP_DAILY_FILE):
         s_hist = load_csv(SCRAP_DAILY_FILE)
         s_hist["Date"] = s_hist["Date"].apply(normalize_date_str)
@@ -470,32 +606,37 @@ def save_scrap_records(s_report: DailyScrapReport, v_df: pd.DataFrame):
         vh_hist = v_copy
     vh_hist.to_csv(SCRAP_VEHICLES_FILE, index=False)
 
+
 def save_commercial_records(c_rep: MasterCommercialReport, dispatch_df: pd.DataFrame):
     clean_date = normalize_date_str(c_rep.report_date)
-    rec = pd.DataFrame([{
-        "Date": clean_date,
-        "Billet_Cost_Rate": c_rep.billet_cost_rate,
-        "Scrap_Avg_Rate": c_rep.scrap_average_rate,
-        "Daily_Avg_Units": c_rep.daily_avg_units,
-        "Mn_Per_Ton_Avg": c_rep.manganese_per_ton_avg,
-        "Prod_A36_kg": c_rep.prod_a36_kg,
-        "Prod_1040_kg": c_rep.prod_1040_kg,
-        "Prod_GIRDER_kg": c_rep.prod_girder_kg,
-        "Prod_HT_kg": c_rep.prod_ht_kg,
-        "Scrap_Opening_kg": c_rep.scrap_opening_kg,
-        "Scrap_Received_kg": c_rep.scrap_received_kg,
-        "Scrap_Wastage_kg": c_rep.scrap_wastage_kg,
-        "Scrap_Closing_kg": c_rep.scrap_closing_kg,
-        "Billet_Opening_kg": c_rep.billet_opening_kg,
-        "Billet_Prod_kg": c_rep.billet_production_kg,
-        "Billet_Dispatched_kg": c_rep.billet_dispatched_kg,
-        "Billet_Closing_kg": c_rep.billet_closing_kg,
-        "Billet_Closing_PCS": c_rep.billet_closing_pcs,
-        "Mn_Opening_kg": c_rep.manganese_opening_kg,
-        "Mn_Received_kg": c_rep.manganese_received_kg,
-        "Mn_Consumed_kg": c_rep.manganese_consumed_kg,
-        "Mn_Closing_kg": c_rep.manganese_closing_kg,
-    }])
+    rec = pd.DataFrame(
+        [
+            {
+                "Date": clean_date,
+                "Billet_Cost_Rate": c_rep.billet_cost_rate,
+                "Scrap_Avg_Rate": c_rep.scrap_average_rate,
+                "Daily_Avg_Units": c_rep.daily_avg_units,
+                "Mn_Per_Ton_Avg": c_rep.manganese_per_ton_avg,
+                "Prod_A36_kg": c_rep.prod_a36_kg,
+                "Prod_1040_kg": c_rep.prod_1040_kg,
+                "Prod_GIRDER_kg": c_rep.prod_girder_kg,
+                "Prod_HT_kg": c_rep.prod_ht_kg,
+                "Scrap_Opening_kg": c_rep.scrap_opening_kg,
+                "Scrap_Received_kg": c_rep.scrap_received_kg,
+                "Scrap_Wastage_kg": c_rep.scrap_wastage_kg,
+                "Scrap_Closing_kg": c_rep.scrap_closing_kg,
+                "Billet_Opening_kg": c_rep.billet_opening_kg,
+                "Billet_Prod_kg": c_rep.billet_production_kg,
+                "Billet_Dispatched_kg": c_rep.billet_dispatched_kg,
+                "Billet_Closing_kg": c_rep.billet_closing_kg,
+                "Billet_Closing_PCS": c_rep.billet_closing_pcs,
+                "Mn_Opening_kg": c_rep.manganese_opening_kg,
+                "Mn_Received_kg": c_rep.manganese_received_kg,
+                "Mn_Consumed_kg": c_rep.manganese_consumed_kg,
+                "Mn_Closing_kg": c_rep.manganese_closing_kg,
+            }
+        ]
+    )
     if os.path.exists(COMMERCIAL_DAILY_FILE):
         old = load_csv(COMMERCIAL_DAILY_FILE)
         old["Date"] = old["Date"].apply(normalize_date_str)
@@ -514,6 +655,7 @@ def save_commercial_records(c_rep: MasterCommercialReport, dispatch_df: pd.DataF
         d_copy.to_csv(BILLET_DISPATCH_FILE, index=False)
         push_all_to_gsheets()
 
+
 def save_store_records(rep_date: str, dept_df: pd.DataFrame, items_df: pd.DataFrame):
     clean_date = normalize_date_str(rep_date)
     if not dept_df.empty:
@@ -525,11 +667,13 @@ def save_store_records(rep_date: str, dept_df: pd.DataFrame, items_df: pd.DataFr
         i_copy.insert(0, "Date", clean_date)
         i_copy.to_csv(STORE_ITEMS_FILE, index=False)
 
+
 def load_uploaded_as_image(uploaded_file) -> Image.Image:
     if uploaded_file.name.lower().endswith(".pdf"):
         pdf = pdfium.PdfDocument(uploaded_file.read())
         return pdf[0].render(scale=2.5).to_pil()
     return Image.open(uploaded_file)
+
 
 def prepare_image_for_gemini(image: Image.Image, max_dim: int = 1600) -> Image.Image:
     if image.mode != "RGB":
@@ -540,13 +684,13 @@ def prepare_image_for_gemini(image: Image.Image, max_dim: int = 1600) -> Image.I
         image = image.resize((int(w * scale), int(h * scale)), Image.Resampling.LANCZOS)
     return image
 
+
 def load_pdf_all_pages(uploaded_file) -> list[Image.Image]:
     if uploaded_file.name.lower().endswith(".pdf"):
         pdf = pdfium.PdfDocument(uploaded_file.read())
         return [page.render(scale=1.7).to_pil() for page in pdf]
     return [Image.open(uploaded_file)]
-import cv2
-import numpy as np
+
 
 def enhance_document_scan(pil_img: Image.Image) -> Image.Image:
     try:
@@ -585,7 +729,7 @@ def enhance_document_scan(pil_img: Image.Image) -> Image.Image:
             ordered[1] = pts[np.argmin(diff)]
             ordered[3] = pts[np.argmax(diff)]
 
-            (tl, tr, br, bl) = ordered
+            tl, tr, br, bl = ordered
             max_w = int(max(np.linalg.norm(br - bl), np.linalg.norm(tr - tl)))
             max_h = int(max(np.linalg.norm(tr - br), np.linalg.norm(tl - bl)))
             if max_w > 200 and max_h > 200:
@@ -607,6 +751,7 @@ def enhance_document_scan(pil_img: Image.Image) -> Image.Image:
     except Exception:
         return pil_img
 
+
 def call_gemini_with_fallback(client, image: Image.Image, prompt: str, schema):
     image = enhance_document_scan(image)
     if image.width > 1600 or image.height > 1600:
@@ -616,7 +761,6 @@ def call_gemini_with_fallback(client, image: Image.Image, prompt: str, schema):
     last_call = st.session_state.get("_last_gemini_call", 0.0)
     if now - last_call < 4.0:
         time.sleep(4.0 - (now - last_call))
-
 
     clean_image = prepare_image_for_gemini(image)
     last_error = ""
@@ -651,6 +795,7 @@ def call_gemini_with_fallback(client, image: Image.Image, prompt: str, schema):
 
     raise RuntimeError(f"API rate limit or daily quota reached (429). Details: {last_error}")
 
+
 def extract_single_image(client, image: Image.Image) -> DailyLabReport:
     prompt = (
         "Extract all exact numbers and text from this New Shalimar Steel Industries Daily Lab Report without rounding. "
@@ -658,6 +803,7 @@ def extract_single_image(client, image: Image.Image) -> DailyLabReport:
         "remarks, and the Water Report table if visible."
     )
     return call_gemini_with_fallback(client, image, prompt, DailyLabReport)
+
 
 def extract_scrap_image(client, image: Image.Image) -> DailyScrapReport:
     prompt = (
@@ -670,6 +816,7 @@ def extract_scrap_image(client, image: Image.Image) -> DailyScrapReport:
     )
     return call_gemini_with_fallback(client, image, prompt, DailyScrapReport)
 
+
 def extract_commercial_report(client, image: Image.Image) -> MasterCommercialReport:
     prompt = (
         "Read this New Shalimar Steel U3 Master Daily Report accurately without rounding any numbers. "
@@ -680,6 +827,7 @@ def extract_commercial_report(client, image: Image.Image) -> MasterCommercialRep
         "and Manganese Stock (Opening, Received, Consumed, Closing)."
     )
     return call_gemini_with_fallback(client, image, prompt, MasterCommercialReport)
+
 
 def extract_store_page(client, image: Image.Image) -> MasterStoreReport:
     prompt = (
@@ -692,8 +840,7 @@ def extract_store_page(client, image: Image.Image) -> MasterStoreReport:
         "and set reorder_flag=True if 'order' is marked in the far-left status column."
     )
     return call_gemini_with_fallback(client, image, prompt, MasterStoreReport)
-import gspread
-from google.oauth2.service_account import Credentials
+
 
 SECURITY_LOG_FILE = "security_gate_log.csv"
 INDIVIDUAL_HEATS_FILE = "individual_heats.csv"
@@ -702,12 +849,22 @@ SCRAP_LEDGER_FILE = "scrap_ledger.csv"
 STORE_CONSUMPTION_FILE = "store_consumption.csv"
 
 ALL_CSV_TABLES = [
-    DAILY_HISTORY_FILE, HEATS_HISTORY_FILE, STOCK_LEDGER_FILE,
-    SCRAP_DAILY_FILE, SCRAP_VEHICLES_FILE, COMMERCIAL_DAILY_FILE,
-    BILLET_DISPATCH_FILE, STORE_ITEMS_FILE, STORE_SUMMARY_FILE,
-    SECURITY_LOG_FILE, INDIVIDUAL_HEATS_FILE, FURNACE_DAILY_FILE,
-    SCRAP_LEDGER_FILE, STORE_CONSUMPTION_FILE,
+    DAILY_HISTORY_FILE,
+    HEATS_HISTORY_FILE,
+    STOCK_LEDGER_FILE,
+    SCRAP_DAILY_FILE,
+    SCRAP_VEHICLES_FILE,
+    COMMERCIAL_DAILY_FILE,
+    BILLET_DISPATCH_FILE,
+    STORE_ITEMS_FILE,
+    STORE_SUMMARY_FILE,
+    SECURITY_LOG_FILE,
+    INDIVIDUAL_HEATS_FILE,
+    FURNACE_DAILY_FILE,
+    SCRAP_LEDGER_FILE,
+    STORE_CONSUMPTION_FILE,
 ]
+
 
 def _clean_history_df(path, df):
     if df.empty:
@@ -716,8 +873,10 @@ def _clean_history_df(path, df):
     if "Date" in df.columns:
         df["Date"] = df["Date"].astype(str).apply(normalize_date_str)
     if "Grade_Category" in df.columns:
-        df["Grade_Category"] = df["Grade_Category"].astype(str).apply(
-            lambda g: "GIRDER" if ("GIE" in str(g).upper() or "GIRDER" in str(g).upper()) else str(g).strip()
+        df["Grade_Category"] = (
+            df["Grade_Category"]
+            .astype(str)
+            .apply(lambda g: "GIRDER" if ("GIE" in str(g).upper() or "GIRDER" in str(g).upper()) else str(g).strip())
         )
     if path == DAILY_HISTORY_FILE and "Date" in df.columns:
         df = df.drop_duplicates(subset=["Date"], keep="last")
@@ -725,20 +884,107 @@ def _clean_history_df(path, df):
         df = df.drop_duplicates(subset=["Date", "sr_no"], keep="last")
     return df
 
+
 def _categorize_store_item(dept_val, eng_val, urdu_val):
     d = str(dept_val or "").strip()
     if d and d.lower() not in ("store register", "nan", "none", "general", ""):
         return d
     txt = f"{eng_val} {urdu_val}".lower()
-    if any(k in txt for k in ["refractory", "lining", "لائننگ", "magnesite", "میگنیسائٹ", "mashro", "مشرو", "nozzle", "نوزل", "slide gate", "سلائیڈ", "brick", "اینٹ", "garhi", "گڑھی", "گرم", "crucible", "کروسیبل", "glassy", "گلاسی"]):
+    if any(
+        k in txt
+        for k in [
+            "refractory",
+            "lining",
+            "لائننگ",
+            "magnesite",
+            "میگنیسائٹ",
+            "mashro",
+            "مشرو",
+            "nozzle",
+            "نوزل",
+            "slide gate",
+            "سلائیڈ",
+            "brick",
+            "اینٹ",
+            "garhi",
+            "گڑھی",
+            "گرم",
+            "crucible",
+            "کروسیبل",
+            "glassy",
+            "گلاسی",
+        ]
+    ):
         return "Refractory"
-    if any(k in txt for k in ["fuel", "diesel", "petrol", "oxy", "oxygen", "آکسیجن", "lpg", "gas", "گیس", "lancing", "لانسنگ", "cutter", "کٹر", "oil", "آئل"]):
+    if any(
+        k in txt
+        for k in [
+            "fuel",
+            "diesel",
+            "petrol",
+            "oxy",
+            "oxygen",
+            "آکسیجن",
+            "lpg",
+            "gas",
+            "گیس",
+            "lancing",
+            "لانسنگ",
+            "cutter",
+            "کٹر",
+            "oil",
+            "آئل",
+        ]
+    ):
         return "Fuel Oil"
-    if any(k in txt for k in ["chemical", "کیمیکل", "acid", "ایسڈ", "silica", "سلیکا", "seed", "سیڈ", "paint", "پینٹ", "thinner", "تھنر", "argon", "آرگن"]):
+    if any(
+        k in txt
+        for k in [
+            "chemical",
+            "کیمیکل",
+            "acid",
+            "ایسڈ",
+            "silica",
+            "سلیکا",
+            "seed",
+            "سیڈ",
+            "paint",
+            "پینٹ",
+            "thinner",
+            "تھنر",
+            "argon",
+            "آرگن",
+        ]
+    ):
         return "Chemical"
-    if any(k in txt for k in ["mechanical", "مکینیکل", "bearing", "بیرنگ", "welding", "ویلڈنگ", "bolt", "نٹ", "valve", "والو", "coil", "کوائل", "pipe", "پائپ", "motor", "موٹر", "gear", "گیئر", "plate", "پلیٹ"]):
+    if any(
+        k in txt
+        for k in [
+            "mechanical",
+            "مکینیکل",
+            "bearing",
+            "بیرنگ",
+            "welding",
+            "ویلڈنگ",
+            "bolt",
+            "نٹ",
+            "valve",
+            "والو",
+            "coil",
+            "کوائل",
+            "pipe",
+            "پائپ",
+            "motor",
+            "موٹر",
+            "gear",
+            "گیئر",
+            "plate",
+            "پلیٹ",
+        ]
+    ):
         return "Mechanical"
     return "General"
+
 
 def load_csv(path):
     if path == HEATS_HISTORY_FILE and os.path.exists("seed_heats_history.csv"):
@@ -755,6 +1001,7 @@ def load_csv(path):
     except Exception:
         return pd.DataFrame()
 
+
 def get_gsheet_client():
     try:
         if "gcp_service_account" not in st.secrets or "GSHEET_URL" not in st.secrets:
@@ -765,10 +1012,22 @@ def get_gsheet_client():
         if "429" not in str(e):
             st.sidebar.error(f"GSheet Error: {e}")
         return None
+
+
 EXPECTED_GATE_HEADERS = [
-    "Date", "Time", "Category", "Sender", "Employee_Name",
-    "Vehicle_No", "Material", "Summary", "Weight_Qty", "Gate_Pass_No", "Direction"
+    "Date",
+    "Time",
+    "Category",
+    "Sender",
+    "Employee_Name",
+    "Vehicle_No",
+    "Material",
+    "Summary",
+    "Weight_Qty",
+    "Gate_Pass_No",
+    "Direction",
 ]
+
 
 def _safe_sheet_df(ws):
     vals = ws.get_all_values()
@@ -776,8 +1035,8 @@ def _safe_sheet_df(ws):
         return pd.DataFrame()
     if getattr(ws, "title", "") == "security_gate_log" and "Direction" not in [str(x).strip() for x in vals[0]]:
         data_rows = vals
-        cols = EXPECTED_GATE_HEADERS[:max(len(r) for r in data_rows)]
-        padded = [r[:len(cols)] + [""] * max(0, len(cols) - len(r)) for r in data_rows]
+        cols = EXPECTED_GATE_HEADERS[: max(len(r) for r in data_rows)]
+        padded = [r[: len(cols)] + [""] * max(0, len(cols) - len(r)) for r in data_rows]
         return pd.DataFrame(padded, columns=cols)
     if len(vals) < 2:
         return pd.DataFrame()
@@ -792,6 +1051,7 @@ def _safe_sheet_df(ws):
             seen[h] = 0
             clean_headers.append(h)
     return pd.DataFrame(vals[1:], columns=clean_headers)
+
 
 def sync_from_gsheets_once(force=False):
     now_ts = time.time()
@@ -821,6 +1081,7 @@ def sync_from_gsheets_once(force=False):
 
 def _sanitize_gsheet_matrix(rows):
     import math
+
     clean = []
     for r in rows:
         cr = []
@@ -839,6 +1100,7 @@ def _sanitize_gsheet_matrix(rows):
                 cr.append(v)
         clean.append(cr)
     return clean
+
 
 def push_all_to_gsheets():
     sh = get_gsheet_client()
@@ -866,10 +1128,15 @@ def push_all_to_gsheets():
                     df_up["Date"] = df_up["Date"].apply(normalize_date_str)
                     df_up["_sort_dt"] = pd.to_datetime(df_up["Date"], format="%d-%m-%Y", errors="coerce")
                     sort_cols = ["_sort_dt"] + (["sr_no"] if "sr_no" in df_up.columns else [])
-                    df_up = df_up.sort_values(sort_cols, ascending=True, na_position="last").drop(
-                        columns=["_sort_dt"]).reset_index(drop=True)
+                    df_up = (
+                        df_up.sort_values(sort_cols, ascending=True, na_position="last")
+                        .drop(columns=["_sort_dt"])
+                        .reset_index(drop=True)
+                    )
                 df_up.to_csv(fname, index=False)
-                rows_to_write = [df_up.columns.astype(str).tolist()] + df_up.astype(str).replace([float("inf"), float("-inf")], "").fillna("").values.tolist()
+                rows_to_write = [df_up.columns.astype(str).tolist()] + df_up.astype(str).replace(
+                    [float("inf"), float("-inf")], ""
+                ).fillna("").values.tolist()
                 ws.update(values=_sanitize_gsheet_matrix(rows_to_write), range_name="A1")
         st.session_state["gsheet_last_pull"] = time.time()
         return True
@@ -877,15 +1144,19 @@ def push_all_to_gsheets():
         st.sidebar.error(f"GSheet Sync Error: {e}")
         return False
 
+
 def sort_date_strings(items, prefix_options=None):
-    cleaned = [normalize_date_str(x) for x in items if str(x).strip() and str(x).strip().lower() not in ("nan", "nat", "none")]
+    cleaned = [
+        normalize_date_str(x) for x in items if str(x).strip() and str(x).strip().lower() not in ("nan", "nat", "none")
+    ]
     unique_dates = list(dict.fromkeys(cleaned))
     sorted_dates = sorted(
         unique_dates,
         key=lambda x: pd.to_datetime(x, format="%d-%m-%Y", errors="coerce") or pd.Timestamp.min,
-        reverse=True
+        reverse=True,
     )
     return (prefix_options or []) + sorted_dates
+
 
 def get_sorted_dates(series, prefix_options=None):
     cleaned = series.dropna().apply(normalize_date_str)
@@ -893,9 +1164,10 @@ def get_sorted_dates(series, prefix_options=None):
     sorted_dates = sorted(
         unique_dates,
         key=lambda x: pd.to_datetime(x, format="%d-%m-%Y", errors="coerce") or pd.Timestamp.min,
-        reverse=True
+        reverse=True,
     )
     return (prefix_options or []) + sorted_dates
+
 
 # 3. Clean App UI
 st.set_page_config(page_title="New Shalimar Steel", layout="wide")
@@ -944,7 +1216,6 @@ with st.sidebar:
     simn_rate_pkr = 310.0
     overhead_ton_pkr = 6500.0
 
-
     lab_cnt = len(load_csv(DAILY_HISTORY_FILE)) if os.path.exists(DAILY_HISTORY_FILE) else 0
     scrap_cnt = len(load_csv(SCRAP_DAILY_FILE)) if os.path.exists(SCRAP_DAILY_FILE) else 0
     comm_cnt = len(load_csv(COMMERCIAL_DAILY_FILE)) if os.path.exists(COMMERCIAL_DAILY_FILE) else 0
@@ -961,11 +1232,20 @@ with st.sidebar:
             if not df_c.empty and "Date" in df_c.columns:
                 df_c["Date"] = df_c["Date"].apply(normalize_date_str)
                 if "Grade_Category" in df_c.columns:
-                    df_c["Grade_Category"] = df_c["Grade_Category"].replace({"2 (FINAL L 57) GIE": "GIRDER", "2 (FINAL L 57 ) GIEDER": "GIRDER"})
+                    df_c["Grade_Category"] = df_c["Grade_Category"].replace(
+                        {"2 (FINAL L 57) GIE": "GIRDER", "2 (FINAL L 57 ) GIEDER": "GIRDER"}
+                    )
                 cols_ok = [c for c in sub_d if c in df_c.columns]
                 df_c = df_c.drop_duplicates(subset=cols_ok, keep="last")
                 df_c.to_csv(fn_d, index=False)
-        for f_path in [DAILY_HISTORY_FILE, HEATS_HISTORY_FILE, SCRAP_DAILY_FILE, SCRAP_VEHICLES_FILE, COMMERCIAL_DAILY_FILE, BILLET_DISPATCH_FILE]:
+        for f_path in [
+            DAILY_HISTORY_FILE,
+            HEATS_HISTORY_FILE,
+            SCRAP_DAILY_FILE,
+            SCRAP_VEHICLES_FILE,
+            COMMERCIAL_DAILY_FILE,
+            BILLET_DISPATCH_FILE,
+        ]:
             if os.path.exists(f_path):
                 tmp = load_csv(f_path)
                 if "Date" in tmp.columns:
@@ -982,11 +1262,33 @@ with st.sidebar:
         st.toast("All dates normalized and duplicates removed!", icon="✅")
         st.rerun()
 
-tab_home, tab_graphs, tab_single, tab_bulk, tab_grades, tab_stock, tab_scrap, tab_comm, tab_store, tab_cost, tab_gate = st.tabs([
-    "🏠 Plant Overview", "📈 Trends & Graphs", "📄 Single Day Lab", "📂 Bulk Lab (100+)",
-    "🏷️ Grade Analytics", "🪨 Alloy Stock", "🏗️ Scrap Ledger", "📊 Commercial & Dispatch", "🧰 Store Inventory", "💰 Billet Cost Sheet", "🚧 Gate Security"
-])
-
+(
+    tab_home,
+    tab_graphs,
+    tab_single,
+    tab_bulk,
+    tab_grades,
+    tab_stock,
+    tab_scrap,
+    tab_comm,
+    tab_store,
+    tab_cost,
+    tab_gate,
+) = st.tabs(
+    [
+        "🏠 Plant Overview",
+        "📈 Trends & Graphs",
+        "📄 Single Day Lab",
+        "📂 Bulk Lab (100+)",
+        "🏷️ Grade Analytics",
+        "🪨 Alloy Stock",
+        "🏗️ Scrap Ledger",
+        "📊 Commercial & Dispatch",
+        "🧰 Store Inventory",
+        "💰 Billet Cost Sheet",
+        "🚧 Gate Security",
+    ]
+)
 
 
 # TAB 0: EXECUTIVE OPENING DASHBOARD (CLEAN EXECUTIVE CARD LAYOUT)
@@ -1014,7 +1316,9 @@ with tab_home:
         st.subheader("Executive Plant Overview — Unit # 3")
         st.caption("Real-time melting production, scrap yard stock, energy efficiency, and store reorder status")
     with head_c2:
-        sel_month = st.selectbox("Reporting Period", ["All Time"] + sorted(list(all_months), reverse=True), key="home_month_filter")
+        sel_month = st.selectbox(
+            "Reporting Period", ["All Time"] + sorted(list(all_months), reverse=True), key="home_month_filter"
+        )
 
     f_d = d_df if (sel_month == "All Time" or d_df.empty) else d_df[d_df["Month"] == sel_month]
     f_h = h_df if (sel_month == "All Time" or h_df.empty) else h_df[h_df["Month"] == sel_month]
@@ -1042,7 +1346,11 @@ with tab_home:
     avg_l_temp = float(valid_ltemp.mean()) if not valid_ltemp.empty else 0.0
 
     nonzero_simn = d_df[d_df["Closing_SiMn"] > 0]["Closing_SiMn"] if not d_df.empty else pd.Series(dtype=float)
-    latest_simn_bal = float(cm_df.iloc[-1]["Mn_Closing_kg"]) if not cm_df.empty else (float(nonzero_simn.iloc[-1]) if not nonzero_simn.empty else 0.0)
+    latest_simn_bal = (
+        float(cm_df.iloc[-1]["Mn_Closing_kg"])
+        if not cm_df.empty
+        else (float(nonzero_simn.iloc[-1]) if not nonzero_simn.empty else 0.0)
+    )
     simn_added = float(st_df[st_df["Material"] == "Si-Mn"]["Added_kg"].sum()) if not st_df.empty else 0.0
     mill_added = float(st_df[st_df["Material"] == "Mill Scale"]["Added_kg"].sum()) if not st_df.empty else 0.0
     ferro_added = float(st_df[st_df["Material"] == "Ferro Silicon"]["Added_kg"].sum()) if not st_df.empty else 0.0
@@ -1058,7 +1366,9 @@ with tab_home:
         est_scrap_avail_kg = 0.0
 
     total_solar_u = float(f_d["Solar_Units"].sum()) if (not f_d.empty and "Solar_Units" in f_d.columns) else 0.0
-    valid_wapda_s = f_d["WAPDA_Units"].abs() if (not f_d.empty and "WAPDA_Units" in f_d.columns) else pd.Series(dtype=float)
+    valid_wapda_s = (
+        f_d["WAPDA_Units"].abs() if (not f_d.empty and "WAPDA_Units" in f_d.columns) else pd.Series(dtype=float)
+    )
     valid_wapda_s = valid_wapda_s[(valid_wapda_s > 0) & (valid_wapda_s < 100000)]
     total_clean_wapda = float(valid_wapda_s.sum())
     total_plant_power = total_solar_u + total_clean_wapda
@@ -1085,27 +1395,90 @@ with tab_home:
                 last_sc = sd_df.iloc[-1]
                 st.caption(f"LATEST SCRAP ARRIVAL  •  {last_sc['Date']}")
                 st.markdown(f"### {last_sc['Total_Scrap_In_kg']:,.0f} kg Received")
-                st.write(f"**{int(last_sc['Vehicles'])}** Vehicles  |  Yard Stock: **{last_sc['Remaining_Balance_kg']:,.0f} kg**")
+                st.write(
+                    f"**{int(last_sc['Vehicles'])}** Vehicles  |  Yard Stock: **{last_sc['Remaining_Balance_kg']:,.0f} kg**"
+                )
             else:
                 st.caption("LATEST SCRAP ARRIVAL")
                 st.write("No scrap reports saved yet.")
+
     def classify_store_priority(item_name: str):
         name = str(item_name).lower()
         p1_keys = [
-            "silica", "ramming", "refractory", "brick", "mortar", "castable",
-            "nozzle", "stopper", "tundish", "ladle", "crucible", "mould", "mold",
-            "coil", "thermocouple", "lance", "oxygen", "lpg", "graphite", "electrode paste",
-            "ceramic", "asbestos", "sleeve", "well block"
+            "silica",
+            "ramming",
+            "refractory",
+            "brick",
+            "mortar",
+            "castable",
+            "nozzle",
+            "stopper",
+            "tundish",
+            "ladle",
+            "crucible",
+            "mould",
+            "mold",
+            "coil",
+            "thermocouple",
+            "lance",
+            "oxygen",
+            "lpg",
+            "graphite",
+            "electrode paste",
+            "ceramic",
+            "asbestos",
+            "sleeve",
+            "well block",
         ]
         p2_keys = [
-            "bearing", "seal", "hydraulic", "hose", "pipe", "nipple", "socket", "elbow",
-            "valve", "motor", "contactor", "breaker", "relay", "fuse", "cable", "wire",
-            "gear", "chain", "belt", "pulley", "coupling", "pump", "sensor", "switch"
+            "bearing",
+            "seal",
+            "hydraulic",
+            "hose",
+            "pipe",
+            "nipple",
+            "socket",
+            "elbow",
+            "valve",
+            "motor",
+            "contactor",
+            "breaker",
+            "relay",
+            "fuse",
+            "cable",
+            "wire",
+            "gear",
+            "chain",
+            "belt",
+            "pulley",
+            "coupling",
+            "pump",
+            "sensor",
+            "switch",
         ]
         p3_keys = [
-            "welding", "rod", "solder", "flux", "grinding", "cutting", "wheel", "disc",
-            "drill", "tap", "bolt", "nut", "washer", "grease", "oil", "lubricant",
-            "safety", "goggle", "shoe", "glove", "helmet", "mask"
+            "welding",
+            "rod",
+            "solder",
+            "flux",
+            "grinding",
+            "cutting",
+            "wheel",
+            "disc",
+            "drill",
+            "tap",
+            "bolt",
+            "nut",
+            "washer",
+            "grease",
+            "oil",
+            "lubricant",
+            "safety",
+            "goggle",
+            "shoe",
+            "glove",
+            "helmet",
+            "mask",
         ]
         if any(k in name for k in p1_keys):
             return 1, "🔴 P1 - Furnace & CCM"
@@ -1131,13 +1504,17 @@ with tab_home:
                 prio_parsed = low_active["item_english"].apply(classify_store_priority)
                 low_active["Priority_Rank"] = prio_parsed.apply(lambda x: x[0])
                 low_active["Priority"] = prio_parsed.apply(lambda x: x[1])
-                sort_cols = ["Priority_Rank", "closing_qty"] + (["consumed_qty"] if "consumed_qty" in low_active.columns else [])
+                sort_cols = ["Priority_Rank", "closing_qty"] + (
+                    ["consumed_qty"] if "consumed_qty" in low_active.columns else []
+                )
                 sort_asc = [True, True] + ([False] if "consumed_qty" in low_active.columns else [])
                 low_active = low_active.sort_values(by=sort_cols, ascending=sort_asc).reset_index(drop=True)
 
                 p1_cnt = int((low_active["Priority_Rank"] == 1).sum())
                 st.caption(f"STORE REORDER PRIORITY • {len(low_active)} LOW ({p1_cnt} CRITICAL)")
-                top_3 = ", ".join(f"{r['item_english']} ({r['closing_qty']:g})" for _, r in low_active.head(3).iterrows())
+                top_3 = ", ".join(
+                    f"{r['item_english']} ({r['closing_qty']:g})" for _, r in low_active.head(3).iterrows()
+                )
                 st.markdown(f"### {len(low_active)} Items Need Order")
                 st.write(f"**Top Priority:** {top_3}")
             else:
@@ -1146,15 +1523,29 @@ with tab_home:
                 st.write("All active consumables above minimum level.")
 
     if not low_active.empty:
-        with st.expander(f"View All {len(low_active)} Active Low-Stock Store Items Recommended for Reorder", expanded=False):
+        with st.expander(
+            f"View All {len(low_active)} Active Low-Stock Store Items Recommended for Reorder", expanded=False
+        ):
             sel_prio_cat = st.radio(
                 "Filter by Production Priority",
-                ["All Low-Stock", "🔴 P1 - Furnace & CCM", "🟠 P2 - Mech & Elec", "🟡 P3 - Consumables & PPE", "⚪ P4 - General & Facility"],
+                [
+                    "All Low-Stock",
+                    "🔴 P1 - Furnace & CCM",
+                    "🟠 P2 - Mech & Elec",
+                    "🟡 P3 - Consumables & PPE",
+                    "⚪ P4 - General & Facility",
+                ],
                 horizontal=True,
-                key="home_store_prio_filter"
+                key="home_store_prio_filter",
             )
-            disp_low = low_stock = low_active if sel_prio_cat == "All Low-Stock" else low_active[low_active["Priority"] == sel_prio_cat]
-            show_cols = [c for c in ["Priority", "item_english", "item_urdu", "closing_qty", "consumed_qty", "rate"] if c in disp_low.columns]
+            disp_low = low_stock = (
+                low_active if sel_prio_cat == "All Low-Stock" else low_active[low_active["Priority"] == sel_prio_cat]
+            )
+            show_cols = [
+                c
+                for c in ["Priority", "item_english", "item_urdu", "closing_qty", "consumed_qty", "rate"]
+                if c in disp_low.columns
+            ]
             st.dataframe(disp_low[show_cols], use_container_width=True, hide_index=True)
 
     # ROW 2: Consolidated Executive KPI Strip inside Clean Containers
@@ -1178,7 +1569,6 @@ with tab_home:
 
     st.divider()
 
-
     inv_hdr1, inv_hdr2 = st.columns([3, 1])
     with inv_hdr1:
         st.markdown("### 📦 Raw Material, Alloy & Billet Grade Breakdown")
@@ -1189,13 +1579,17 @@ with tab_home:
             f_d["Date"] = f_d["Date"].apply(normalize_date_str)
         if not f_sd.empty:
             f_sd["Date"] = f_sd["Date"].apply(normalize_date_str)
-        combined_period_dates = pd.concat([
-            f_d["Date"] if not f_d.empty else pd.Series(dtype=str),
-            f_sd["Date"] if not f_sd.empty else pd.Series(dtype=str)
-        ])
-        sel_detail_date = st.selectbox("Inspect Date",
-                                       get_sorted_dates(combined_period_dates, [f"Entire Period ({sel_month})"]),
-                                       label_visibility="collapsed")
+        combined_period_dates = pd.concat(
+            [
+                f_d["Date"] if not f_d.empty else pd.Series(dtype=str),
+                f_sd["Date"] if not f_sd.empty else pd.Series(dtype=str),
+            ]
+        )
+        sel_detail_date = st.selectbox(
+            "Inspect Date",
+            get_sorted_dates(combined_period_dates, [f"Entire Period ({sel_month})"]),
+            label_visibility="collapsed",
+        )
 
     if sel_detail_date.startswith("Entire Period"):
         t_d, t_h, t_sd = f_d, f_h, f_sd
@@ -1221,12 +1615,34 @@ with tab_home:
     col_left, col_right = st.columns([3, 2])
     with col_left:
         st.caption(f"Raw Material & Alloy Movement — {scope_label}")
-        compiled_inventory = pd.DataFrame([
-            {"Component": "Steel Scrap (All Grades)", "Received (kg)": f"{t_scrap_in:,.0f}", "Consumed (kg)": f"{t_prod_t * 1000:,.0f}", "Closing / Standing Balance (kg)": f"{t_scrap_bal:,.0f}"},
-            {"Component": "Silico-Manganese (Si-Mn)", "Received (kg)": f"{(simn_added if sel_detail_date.startswith('Entire Period') else 0):,.0f}", "Consumed (kg)": f"{t_simn_used:,.0f}", "Closing / Standing Balance (kg)": f"{t_simn_bal:,.0f}"},
-            {"Component": "Mill Scale", "Received (kg)": f"{(mill_added if sel_detail_date.startswith('Entire Period') else 0):,.0f}", "Consumed (kg)": f"{t_mill_used:,.0f}", "Closing / Standing Balance (kg)": f"{max(0.0, mill_added - mill_consumed):,.0f}"},
-            {"Component": "Ferro Silicon", "Received (kg)": f"{(ferro_added if sel_detail_date.startswith('Entire Period') else 0):,.0f}", "Consumed (kg)": "0", "Closing / Standing Balance (kg)": f"{ferro_added:,.0f}"},
-        ])
+        compiled_inventory = pd.DataFrame(
+            [
+                {
+                    "Component": "Steel Scrap (All Grades)",
+                    "Received (kg)": f"{t_scrap_in:,.0f}",
+                    "Consumed (kg)": f"{t_prod_t * 1000:,.0f}",
+                    "Closing / Standing Balance (kg)": f"{t_scrap_bal:,.0f}",
+                },
+                {
+                    "Component": "Silico-Manganese (Si-Mn)",
+                    "Received (kg)": f"{(simn_added if sel_detail_date.startswith('Entire Period') else 0):,.0f}",
+                    "Consumed (kg)": f"{t_simn_used:,.0f}",
+                    "Closing / Standing Balance (kg)": f"{t_simn_bal:,.0f}",
+                },
+                {
+                    "Component": "Mill Scale",
+                    "Received (kg)": f"{(mill_added if sel_detail_date.startswith('Entire Period') else 0):,.0f}",
+                    "Consumed (kg)": f"{t_mill_used:,.0f}",
+                    "Closing / Standing Balance (kg)": f"{max(0.0, mill_added - mill_consumed):,.0f}",
+                },
+                {
+                    "Component": "Ferro Silicon",
+                    "Received (kg)": f"{(ferro_added if sel_detail_date.startswith('Entire Period') else 0):,.0f}",
+                    "Consumed (kg)": "0",
+                    "Closing / Standing Balance (kg)": f"{ferro_added:,.0f}",
+                },
+            ]
+        )
         st.dataframe(compiled_inventory, use_container_width=True, hide_index=True)
 
     with col_right:
@@ -1242,7 +1658,11 @@ with tab_home:
             )
             grade_summary["Share_%"] = (grade_summary["Tons"] / t_prod_t * 100).round(1) if t_prod_t else 0.0
             grade_summary["Units/Ton"] = (grade_summary["Units"] / grade_summary["Tons"]).round(1)
-            st.dataframe(grade_summary[["Grade_Category", "Heats", "Tons", "Share_%", "Units/Ton"]], use_container_width=True, hide_index=True)
+            st.dataframe(
+                grade_summary[["Grade_Category", "Heats", "Tons", "Share_%", "Units/Ton"]],
+                use_container_width=True,
+                hide_index=True,
+            )
         else:
             grade_summary = pd.DataFrame()
             st.info(f"No billet heats recorded for {scope_label}.")
@@ -1277,7 +1697,6 @@ with tab_home:
             "TR": {"C": (0.00, 0.40), "Si": (0.25, 0.35), "Mn": (0.65, 0.90), "S": 0.045, "P": 0.040},
             "Rod": {"C": (0.20, 0.40), "Si": (0.25, 0.35), "Mn": (0.65, 0.90), "S": 0.045, "P": 0.040},
         }
-
 
         def check_single_heat_spec(row):
             g = str(row.get("grade") or row.get("Grade_Category") or "A36").strip().upper()
@@ -1327,17 +1746,18 @@ with tab_home:
                 return pd.Series(["⚠️ Off-Grade", " | ".join(issues)])
             return pd.Series(["✅ In-Spec", "Within Target Spec"])
 
-
         ops_log = f_d[["Date", "Heats", "Production_Tons", "Units_Per_Ton", "SiMn_Consumed_kg", "Closing_SiMn"]].copy()
         f_h_checked = f_h.copy()
         if not f_h_checked.empty and "grade" in f_h_checked.columns:
             f_h_checked["Grade_Category"] = f_h_checked["grade"].apply(normalize_grade)
             f_h_checked[["Spec_Status", "Deviation_Details"]] = f_h_checked.apply(check_single_heat_spec, axis=1)
 
-            grades_by_day = f_h_checked.groupby("Date")["Grade_Category"].apply(
-                lambda s: ", ".join(sorted(s.unique()))).reset_index(name="Grades_Produced")
+            grades_by_day = (
+                f_h_checked.groupby("Date")["Grade_Category"]
+                .apply(lambda s: ", ".join(sorted(s.unique())))
+                .reset_index(name="Grades_Produced")
+            )
             ops_log = ops_log.merge(grades_by_day, on="Date", how="left")
-
 
             def summarize_day_chem(g):
                 off_n = int((g["Spec_Status"] == "⚠️ Off-Grade").sum())
@@ -1348,7 +1768,6 @@ with tab_home:
                 if in_n > 0:
                     return f"✅ {in_n}/{tot_n} In-Spec"
                 return "— No Spectro"
-
 
             chem_by_day = f_h_checked.groupby("Date").apply(summarize_day_chem).reset_index(name="Chemistry_Status")
             ops_log = ops_log.merge(chem_by_day, on="Date", how="left")
@@ -1363,23 +1782,31 @@ with tab_home:
             sel_log_date = st.selectbox("Log Date", log_dates + ["All Dates"], index=0, key="ops_log_date_nav")
 
         if sel_log_date != "All Dates":
-            st.dataframe(ops_log[ops_log["Date"].astype(str) == sel_log_date], use_container_width=True,
-                         hide_index=True)
+            st.dataframe(
+                ops_log[ops_log["Date"].astype(str) == sel_log_date], use_container_width=True, hide_index=True
+            )
             if not f_h_checked.empty:
                 day_heats_view = f_h_checked[f_h_checked["Date"].astype(str) == sel_log_date].drop(
-                    columns=["Parsed_Date", "Month", "lining_no", "Grade_Category"], errors="ignore")
+                    columns=["Parsed_Date", "Month", "lining_no", "Grade_Category"], errors="ignore"
+                )
                 if not day_heats_view.empty:
-                    cols_front = [c for c in ["Date", "sr_no", "grade", "Spec_Status", "Deviation_Details"] if
-                                  c in day_heats_view.columns]
+                    cols_front = [
+                        c
+                        for c in ["Date", "sr_no", "grade", "Spec_Status", "Deviation_Details"]
+                        if c in day_heats_view.columns
+                    ]
                     other_cols = [c for c in day_heats_view.columns if c not in cols_front]
                     day_heats_view = day_heats_view[cols_front + other_cols]
-                    with st.expander(f"🔥 Heats Melted on {sel_log_date} ({len(day_heats_view)} Heats)", expanded=False):
+                    with st.expander(
+                        f"🔥 Heats Melted on {sel_log_date} ({len(day_heats_view)} Heats)", expanded=False
+                    ):
                         st.dataframe(day_heats_view, use_container_width=True, hide_index=True)
             if not sv_df.empty:
                 day_scrap_view = sv_df[sv_df["Date"].astype(str) == sel_log_date]
                 if not day_scrap_view.empty:
-                    with st.expander(f"🚛 Scrap Vehicles Arrived on {sel_log_date} ({len(day_scrap_view)} Vehicles)",
-                                     expanded=False):
+                    with st.expander(
+                        f"🚛 Scrap Vehicles Arrived on {sel_log_date} ({len(day_scrap_view)} Vehicles)", expanded=False
+                    ):
                         st.dataframe(day_scrap_view, use_container_width=True, hide_index=True)
         else:
             st.dataframe(ops_log, use_container_width=True, hide_index=True)
@@ -1415,7 +1842,21 @@ with tab_home:
             dc3.metric("Total Pieces", f"{tot_disp_pcs:,} PCS")
             dc4.metric("Closing Billet Stock", yard_billet_str)
 
-            disp_show_cols = [c for c in ["Date", "party_name", "vehicle_no", "gate_pass", "billet_grade", "billet_size", "billet_details", "pcs", "weight_kg"] if c in latest_disp_rows.columns]
+            disp_show_cols = [
+                c
+                for c in [
+                    "Date",
+                    "party_name",
+                    "vehicle_no",
+                    "gate_pass",
+                    "billet_grade",
+                    "billet_size",
+                    "billet_details",
+                    "pcs",
+                    "weight_kg",
+                ]
+                if c in latest_disp_rows.columns
+            ]
             st.dataframe(latest_disp_rows[disp_show_cols], use_container_width=True, hide_index=True)
         else:
             st.info("No billet dispatches recorded yet.")
@@ -1430,15 +1871,23 @@ with tab_home:
         if not grade_summary.empty:
             grade_summary.to_excel(writer, index=False, sheet_name="Grade Breakdown")
         if not f_d.empty:
-            f_d.drop(columns=["Parsed_Date", "Month"], errors="ignore").to_excel(writer, index=False, sheet_name="Daily Production")
+            f_d.drop(columns=["Parsed_Date", "Month"], errors="ignore").to_excel(
+                writer, index=False, sheet_name="Daily Production"
+            )
         if not f_h.empty:
-            f_h.drop(columns=["Parsed_Date", "Month"], errors="ignore").to_excel(writer, index=False, sheet_name="All Heats")
+            f_h.drop(columns=["Parsed_Date", "Month"], errors="ignore").to_excel(
+                writer, index=False, sheet_name="All Heats"
+            )
         if not f_sd.empty:
-            f_sd.drop(columns=["Parsed_Date", "Month"], errors="ignore").to_excel(writer, index=False, sheet_name="Scrap Daily")
+            f_sd.drop(columns=["Parsed_Date", "Month"], errors="ignore").to_excel(
+                writer, index=False, sheet_name="Scrap Daily"
+            )
         if not sv_df.empty:
             sv_df.to_excel(writer, index=False, sheet_name="Scrap Vehicles")
         if not f_cm.empty:
-            f_cm.drop(columns=["Parsed_Date", "Month"], errors="ignore").to_excel(writer, index=False, sheet_name="Commercial Master")
+            f_cm.drop(columns=["Parsed_Date", "Month"], errors="ignore").to_excel(
+                writer, index=False, sheet_name="Commercial Master"
+            )
         if not dp_df.empty:
             dp_df.to_excel(writer, index=False, sheet_name="Billet Dispatches")
 
@@ -1447,8 +1896,9 @@ with tab_home:
         data=master_xl.getvalue(),
         file_name=f"New_Shalimar_Steel_Master_{sel_month.replace(' ', '_')}.xlsx",
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        use_container_width=True
+        use_container_width=True,
     )
+
 
 class LadleSlipExtraction(BaseModel):
     report_date: str
@@ -1474,6 +1924,7 @@ class LadleSlipExtraction(BaseModel):
     h_total_unit: float = 0.0
     notes: str = ""
 
+
 def extract_ladle_slip(client, image: Image.Image) -> LadleSlipExtraction:
     prompt = (
         "Extract all printed spectrometer data AND handwritten furnace/CCM notes from this New Shalimar Steel "
@@ -1486,6 +1937,7 @@ def extract_ladle_slip(client, image: Image.Image) -> LadleSlipExtraction:
         "6. Extract handwritten billet counts: put 125x125 or Strand #2 count into strand2_pcs_expr and 150x150 or Strand #1 count into strand1_pcs_expr."
     )
     return call_gemini_with_fallback(client, image, prompt, LadleSlipExtraction)
+
 
 @st.cache_data(ttl=30, show_spinner=False)
 def _fetch_live_individual_heats():
@@ -1509,6 +1961,7 @@ def _fetch_live_individual_heats():
         df_local = df_local.drop_duplicates(subset=["Date", "Heat_No"], keep="last")
     return df_local
 
+
 def _append_ladle_slip_row(slip: LadleSlipExtraction, sender: str = "Manual Upload"):
     wt_tons = round(slip.heat_weight_kg / 1000.0, 3) if slip.heat_weight_kg > 100 else round(slip.heat_weight_kg, 3)
     row = {
@@ -1523,9 +1976,14 @@ def _append_ladle_slip_row(slip: LadleSlipExtraction, sender: str = "Manual Uplo
         "Total_Units": slip.h_total_unit,
         "Strand2_PCS": slip.strand2_pcs_expr,
         "Strand1_PCS": slip.strand1_pcs_expr,
-        "C": slip.c_pct, "Si": slip.si_pct, "Mn": slip.mn_pct,
-        "P": slip.p_pct, "S": slip.s_pct, "Cr": slip.cr_pct,
-        "Cu": slip.cu_pct, "Sn": slip.sn_pct,
+        "C": slip.c_pct,
+        "Si": slip.si_pct,
+        "Mn": slip.mn_pct,
+        "P": slip.p_pct,
+        "S": slip.s_pct,
+        "Cr": slip.cr_pct,
+        "Cu": slip.cu_pct,
+        "Sn": slip.sn_pct,
         "Sender": sender,
     }
     df_existing = load_csv(INDIVIDUAL_HEATS_FILE)
@@ -1535,7 +1993,11 @@ def _append_ladle_slip_row(slip: LadleSlipExtraction, sender: str = "Manual Uplo
         sh = get_gsheet_client()
         if sh:
             tabs = {ws.title: ws for ws in sh.worksheets()}
-            ws = tabs["individual_heats"] if "individual_heats" in tabs else sh.add_worksheet(title="individual_heats", rows="2000", cols="25")
+            ws = (
+                tabs["individual_heats"]
+                if "individual_heats" in tabs
+                else sh.add_worksheet(title="individual_heats", rows="2000", cols="25")
+            )
             if not ws.get_all_values():
                 ws.append_row(list(row.keys()))
             ws.append_row([str(v) for v in row.values()])
@@ -1546,6 +2008,7 @@ def _append_ladle_slip_row(slip: LadleSlipExtraction, sender: str = "Manual Uplo
 
 def _build_daily_report_from_slips(sel_ladle_date: str, day_slips: pd.DataFrame) -> DailyLabReport:
     compiled_heats = []
+
     def _num(row, *keys):
         for k in keys:
             if k in row and pd.notna(row[k]) and str(row[k]).strip() != "":
@@ -1553,11 +2016,13 @@ def _build_daily_report_from_slips(sel_ladle_date: str, day_slips: pd.DataFrame)
                 if pd.notna(val):
                     return float(val)
         return 0.0
+
     def _str(row, *keys, default=""):
         for k in keys:
             if k in row and pd.notna(row[k]) and str(row[k]).strip() not in ("", "None", "nan"):
                 return str(row[k]).strip()
         return default
+
     if "Heat_No" in day_slips.columns:
         day_slips = day_slips.drop_duplicates(subset=["Heat_No"], keep="last")
     for _, r in day_slips.iterrows():
@@ -1569,36 +2034,42 @@ def _build_daily_report_from_slips(sel_ladle_date: str, day_slips: pd.DataFrame)
         if tot_u == 0 and ptu > 0:
             tot_u = round(ptu * wt, 1) if ptu < 1200 else ptu
         raw_grade = _str(r, "Sample_Grade", "Grade", default="GIRDER")
-        grade_clean = "GIRDER" if "GIRDER" in raw_grade.upper() or "GIEDER" in raw_grade.upper() or "LOW ALLOY" in raw_grade.upper() else raw_grade
-        compiled_heats.append(HeatRow(
-            sr_no=_str(r, "Heat_No", default=str(len(compiled_heats)+1)),
-            time_on=_str(r, "Time_ON", "ON_Time"),
-            time_off=_str(r, "Time_OFF", "OFF_Time"),
-            total_time=_str(r, "Total_Duration", "Total_Time"),
-            frequency=460,
-            c_pct=_num(r, "C_pct", "C"),
-            si_pct=_num(r, "Si_pct", "Si"),
-            mn_pct=_num(r, "Mn_pct", "Mn"),
-            p_pct=_num(r, "P_pct", "P"),
-            s_pct=_num(r, "S_pct", "S"),
-            cr_pct=_num(r, "Cr_pct", "Cr"),
-            cu_pct=_num(r, "Cu_pct", "Cu"),
-            sn_pct=_num(r, "Sn_pct", "Sn"),
-            grade=grade_clean,
-            strand2_pcs_expr="0",
-            strand2_weight=0.0,
-            strand1_pcs_expr="0",
-            strand1_weight=wt,
-            heat_weight=wt,
-            si_mn=0.0,
-            mill_scale=0.0,
-            p_ton_units=ptu,
-            h_total_unit=tot_u,
-            furnace_temp=1700,
-            ladle_temp=1650,
-            purging="YES",
-            lpd="YES",
-        ))
+        grade_clean = (
+            "GIRDER"
+            if "GIRDER" in raw_grade.upper() or "GIEDER" in raw_grade.upper() or "LOW ALLOY" in raw_grade.upper()
+            else raw_grade
+        )
+        compiled_heats.append(
+            HeatRow(
+                sr_no=_str(r, "Heat_No", default=str(len(compiled_heats) + 1)),
+                time_on=_str(r, "Time_ON", "ON_Time"),
+                time_off=_str(r, "Time_OFF", "OFF_Time"),
+                total_time=_str(r, "Total_Duration", "Total_Time"),
+                frequency=460,
+                c_pct=_num(r, "C_pct", "C"),
+                si_pct=_num(r, "Si_pct", "Si"),
+                mn_pct=_num(r, "Mn_pct", "Mn"),
+                p_pct=_num(r, "P_pct", "P"),
+                s_pct=_num(r, "S_pct", "S"),
+                cr_pct=_num(r, "Cr_pct", "Cr"),
+                cu_pct=_num(r, "Cu_pct", "Cu"),
+                sn_pct=_num(r, "Sn_pct", "Sn"),
+                grade=grade_clean,
+                strand2_pcs_expr="0",
+                strand2_weight=0.0,
+                strand1_pcs_expr="0",
+                strand1_weight=wt,
+                heat_weight=wt,
+                si_mn=0.0,
+                mill_scale=0.0,
+                p_ton_units=ptu,
+                h_total_unit=tot_u,
+                furnace_temp=1700,
+                ladle_temp=1650,
+                purging="YES",
+                lpd="YES",
+            )
+        )
     return DailyLabReport(
         report_date=sel_ladle_date,
         heats=compiled_heats,
@@ -1610,12 +2081,14 @@ def _build_daily_report_from_slips(sel_ladle_date: str, day_slips: pd.DataFrame)
         solar_units=0.0,
     )
 
+
 def _purge_dates_from_history(dates_to_drop):
     for fn in [DAILY_HISTORY_FILE, HEATS_HISTORY_FILE]:
         df_tmp = load_csv(fn)
         if not df_tmp.empty and "Date" in df_tmp.columns:
             df_tmp = df_tmp[~df_tmp["Date"].astype(str).apply(normalize_date_str).isin(dates_to_drop)]
             df_tmp.to_csv(fn, index=False)
+
 
 def _auto_sync_live_ladle_slips_to_history():
     live_h = _fetch_live_individual_heats()
@@ -1630,19 +2103,33 @@ def _auto_sync_live_ladle_slips_to_history():
     for d_str, grp in live_h.groupby("Date"):
         if not d_str or d_str == "None":
             continue
-        cur_count = len(existing_h[existing_h["Date"].astype(str).apply(normalize_date_str) == d_str]) if (not existing_h.empty and "Date" in existing_h.columns) else 0
-        cur_tons = pd.to_numeric(existing_d[existing_d["Date"].astype(str).apply(normalize_date_str) == d_str]["Production_Tons"], errors="coerce").sum() if (not existing_d.empty and "Date" in existing_d.columns and "Production_Tons" in existing_d.columns) else 0
+        cur_count = (
+            len(existing_h[existing_h["Date"].astype(str).apply(normalize_date_str) == d_str])
+            if (not existing_h.empty and "Date" in existing_h.columns)
+            else 0
+        )
+        cur_tons = (
+            pd.to_numeric(
+                existing_d[existing_d["Date"].astype(str).apply(normalize_date_str) == d_str]["Production_Tons"],
+                errors="coerce",
+            ).sum()
+            if (not existing_d.empty and "Date" in existing_d.columns and "Production_Tons" in existing_d.columns)
+            else 0
+        )
         if len(grp) > cur_count or (len(grp) > 0 and cur_tons == 0):
             _purge_dates_from_history([d_str])
             rep = _build_daily_report_from_slips(d_str, grp)
             df_p = process_heats_df(rep.heats)
             save_all_records(rep, df_p)
 
+
 _auto_sync_live_ladle_slips_to_history()
 
 # TAB 1: STREAMLINED SINGLE DAY LAB UPLOAD PAGE
 with tab_single:
-    with st.expander("🧪 Individual Ladle Spectrometer Slips (Rana Shafiq Live Shift Feed -> Final Day Report)", expanded=True):
+    with st.expander(
+        "🧪 Individual Ladle Spectrometer Slips (Rana Shafiq Live Shift Feed -> Final Day Report)", expanded=True
+    ):
         l_col1, l_col2 = st.columns([3, 1])
         with l_col1:
             ladle_files = st.file_uploader(
@@ -1654,7 +2141,9 @@ with tab_single:
         with l_col2:
             st.write("")
             st.write("")
-            ladle_btn = st.button("🔬 Add Ladle Slip(s)", use_container_width=True, disabled=not (ladle_files and api_key))
+            ladle_btn = st.button(
+                "🔬 Add Ladle Slip(s)", use_container_width=True, disabled=not (ladle_files and api_key)
+            )
 
         if ladle_files and ladle_btn and api_key:
             client = genai.Client(api_key=api_key)
@@ -1680,15 +2169,23 @@ with tab_single:
             with c_d2:
                 st.write("")
                 st.write("")
-                if st.button(f"📊 Compile & Save Final Day Report ({sel_ladle_date} • {len(day_slips)} Heats)", type="primary", use_container_width=True):
+                if st.button(
+                    f"📊 Compile & Save Final Day Report ({sel_ladle_date} • {len(day_slips)} Heats)",
+                    type="primary",
+                    use_container_width=True,
+                ):
                     rep = _build_daily_report_from_slips(sel_ladle_date, day_slips)
                     df_rep = process_heats_df(rep.heats)
                     save_all_records(rep, df_rep)
                     st.session_state["report_data"] = rep
-                    st.toast(f"Compiled & saved {len(rep.heats)} heats for {sel_ladle_date} to Plant Overview!", icon="✅")
+                    st.toast(
+                        f"Compiled & saved {len(rep.heats)} heats for {sel_ladle_date} to Plant Overview!", icon="✅"
+                    )
                     st.rerun()
         else:
-            st.caption("No individual ladle slips logged yet—upload a slip above or wait for Rana Shafiq to send one on WhatsApp.")
+            st.caption(
+                "No individual ladle slips logged yet—upload a slip above or wait for Rana Shafiq to send one on WhatsApp."
+            )
 
     st.divider()
     up_col1, up_col2 = st.columns([3, 1])
@@ -1741,7 +2238,9 @@ with tab_single:
             SiMn_kg=("si_mn", "sum"),
             Units=("h_total_unit", "sum"),
         )
-        st.caption("🏷️ Daily Billet Grade Summary (Inspect full Heats, Chemistry & Power tables inside the **Grade Analytics** tab)")
+        st.caption(
+            "🏷️ Daily Billet Grade Summary (Inspect full Heats, Chemistry & Power tables inside the **Grade Analytics** tab)"
+        )
         st.dataframe(day_grades, use_container_width=True, hide_index=True)
 
         water_df = pd.DataFrame([w.model_dump() for w in data.water_report]) if data.water_report else pd.DataFrame()
@@ -1757,7 +2256,7 @@ with tab_single:
                 data=build_company_excel(data, df, water_df),
                 file_name=f"Shalimar_Report_{data.report_date}.xlsx",
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                use_container_width=True
+                use_container_width=True,
             )
         with act3:
             st.download_button(
@@ -1765,7 +2264,7 @@ with tab_single:
                 data=build_company_pdf(data, df),
                 file_name=f"Shalimar_Report_{data.report_date}.pdf",
                 mime="application/pdf",
-                use_container_width=True
+                use_container_width=True,
             )
 
 # TAB 2: BULK 100+ PHOTO UPLOADER
@@ -1773,7 +2272,10 @@ with tab_bulk:
     wa_heats = load_csv(INDIVIDUAL_HEATS_FILE)
     wa_furnace = load_csv(FURNACE_DAILY_FILE)
     if not wa_heats.empty or not wa_furnace.empty:
-        with st.expander(f"📲 Live WhatsApp Heat & Furnace Logs ({len(wa_heats)} heats, {len(wa_furnace)} shift summaries)", expanded=True):
+        with st.expander(
+            f"📲 Live WhatsApp Heat & Furnace Logs ({len(wa_heats)} heats, {len(wa_furnace)} shift summaries)",
+            expanded=True,
+        ):
             if not wa_heats.empty:
                 st.caption("Individual Heats (Spectrometer + Handwritten Furnace/CCM)")
                 st.dataframe(wa_heats.iloc[::-1], use_container_width=True, hide_index=True)
@@ -1781,9 +2283,13 @@ with tab_bulk:
                 st.caption("Daily / Shift Furnace Production Summaries")
                 st.dataframe(wa_furnace.iloc[::-1], use_container_width=True, hide_index=True)
     st.subheader("Batch Process 100+ Daily Lab Report Photos")
-    st.caption("Select all saved lab report photos at once. Each report is extracted with exact values, categorized by grade, saved to your monthly graphs, and bundled into a single downloadable ZIP of Excel + PDF files.")
+    st.caption(
+        "Select all saved lab report photos at once. Each report is extracted with exact values, categorized by grade, saved to your monthly graphs, and bundled into a single downloadable ZIP of Excel + PDF files."
+    )
 
-    bulk_files = st.file_uploader("Select Multiple Lab Report Photos", type=["jpg", "jpeg", "png"], accept_multiple_files=True)
+    bulk_files = st.file_uploader(
+        "Select Multiple Lab Report Photos", type=["jpg", "jpeg", "png"], accept_multiple_files=True
+    )
     delay_sec = st.slider("Pause between photos (seconds) to avoid free API rate limits", 1, 10, 4)
 
     if bulk_files:
@@ -1802,7 +2308,11 @@ with tab_bulk:
                         img = Image.open(f)
                         rep = extract_single_image(client, img)
                         rep_df = process_heats_df(rep.heats)
-                        w_df = pd.DataFrame([w.model_dump() for w in rep.water_report]) if rep.water_report else pd.DataFrame()
+                        w_df = (
+                            pd.DataFrame([w.model_dump() for w in rep.water_report])
+                            if rep.water_report
+                            else pd.DataFrame()
+                        )
 
                         save_all_records(rep, rep_df)
 
@@ -1810,23 +2320,27 @@ with tab_bulk:
                         zf.writestr(f"Excel/Shalimar_{safe_date}.xlsx", build_company_excel(rep, rep_df, w_df))
                         zf.writestr(f"PDF/Shalimar_{safe_date}.pdf", build_company_pdf(rep, rep_df))
 
-                        processed_log.append({
-                            "File": f.name,
-                            "Date": safe_date,
-                            "Heats": len(rep_df),
-                            "Tons": float(rep_df["Calc_Heat_Weight"].sum()),
-                            "Grades": ", ".join(rep_df["Grade_Category"].unique()),
-                            "Status": "✅ Saved"
-                        })
+                        processed_log.append(
+                            {
+                                "File": f.name,
+                                "Date": safe_date,
+                                "Heats": len(rep_df),
+                                "Tons": float(rep_df["Calc_Heat_Weight"].sum()),
+                                "Grades": ", ".join(rep_df["Grade_Category"].unique()),
+                                "Status": "✅ Saved",
+                            }
+                        )
                     except Exception as e:
-                        processed_log.append({
-                            "File": f.name,
-                            "Date": "-",
-                            "Heats": 0,
-                            "Tons": 0,
-                            "Grades": "-",
-                            "Status": f"❌ {str(e)[:60]}"
-                        })
+                        processed_log.append(
+                            {
+                                "File": f.name,
+                                "Date": "-",
+                                "Heats": 0,
+                                "Tons": 0,
+                                "Grades": "-",
+                                "Status": f"❌ {str(e)[:60]}",
+                            }
+                        )
 
                     progress.progress((idx + 1) / len(bulk_files))
                     if idx < len(bulk_files) - 1:
@@ -1843,7 +2357,7 @@ with tab_bulk:
             "📦 Download All Excel & PDF Reports (ZIP)",
             data=st.session_state["bulk_zip"],
             file_name="Shalimar_Batch_Reports.zip",
-            mime="application/zip"
+            mime="application/zip",
         )
 
 # TAB 3: MONTHLY GRAPHS & USAGE (CLEANED WAPDA OUTLIERS + CHRONOLOGICAL ORDER)
@@ -1856,10 +2370,19 @@ with tab_graphs:
         hist_df = load_csv(DAILY_HISTORY_FILE)
         hist_df["Date"] = hist_df["Date"].apply(normalize_date_str)
         hist_df["Parsed_Date"] = pd.to_datetime(hist_df["Date"], format="%d-%m-%Y", errors="coerce")
-        hist_df = hist_df.dropna(subset=["Parsed_Date"]).sort_values("Parsed_Date", ascending=True).reset_index(drop=True)
+        hist_df = (
+            hist_df.dropna(subset=["Parsed_Date"]).sort_values("Parsed_Date", ascending=True).reset_index(drop=True)
+        )
         hist_df["Month"] = hist_df["Parsed_Date"].dt.strftime("%Y-%m").fillna("All Dates")
 
-        for num_col in ["Production_Tons", "Units_Per_Ton", "SiMn_Consumed_kg", "WAPDA_Units", "Solar_Units", "Furnace_Total_Units"]:
+        for num_col in [
+            "Production_Tons",
+            "Units_Per_Ton",
+            "SiMn_Consumed_kg",
+            "WAPDA_Units",
+            "Solar_Units",
+            "Furnace_Total_Units",
+        ]:
             if num_col in hist_df.columns:
                 hist_df[num_col] = pd.to_numeric(hist_df[num_col], errors="coerce").fillna(0.0)
 
@@ -1867,7 +2390,11 @@ with tab_graphs:
         hist_df.loc[(hist_df["Clean_WAPDA"] == 0) | (hist_df["Clean_WAPDA"] > 100000), "Clean_WAPDA"] = 0.0
 
         with g_hdr2:
-            selected_month = st.selectbox("Select Month", ["All"] + sorted(hist_df["Month"].unique().tolist(), reverse=True), key="graph_month_sel")
+            selected_month = st.selectbox(
+                "Select Month",
+                ["All"] + sorted(hist_df["Month"].unique().tolist(), reverse=True),
+                key="graph_month_sel",
+            )
 
         view_df = hist_df.copy() if selected_month == "All" else hist_df[hist_df["Month"] == selected_month].copy()
         view_df = view_df.sort_values("Parsed_Date", ascending=True).reset_index(drop=True)
@@ -1903,7 +2430,11 @@ with tab_graphs:
         gk5.metric("Month Scrap Received", f"{scrap_m_kg:,.0f} kg", f"{scrap_m_kg / 1000:,.2f} Tons")
 
         gk6, gk7, gk8 = st.columns(3)
-        gk6.metric("Solar Generation", f"{tot_solar:,.0f} Units", f"Avg: {(tot_solar / days_cnt if days_cnt else 0):,.0f} / Day")
+        gk6.metric(
+            "Solar Generation",
+            f"{tot_solar:,.0f} Units",
+            f"Avg: {(tot_solar / days_cnt if days_cnt else 0):,.0f} / Day",
+        )
         gk7.metric("Solar Share of Total Power", f"{solar_pct:.1f}%", f"Grid WAPDA: {tot_wapda:,.0f} Units")
         gk8.metric("Est. Solar Savings", f"Rs {tot_solar * pwr_rate:,.0f}", f"@ Rs {pwr_rate:.0f} / Unit")
 
@@ -1930,16 +2461,26 @@ with tab_graphs:
     else:
         st.info("No daily lab reports saved yet.")
 
-# TAB 4: GRADE ANALYTICS & CHEMISTRY AUDIT
+    # TAB 4: GRADE ANALYTICS & CHEMISTRY AUDIT
     with tab_grades:
         st.subheader("🏷️ Billet Grade Production & Metallurgy Analytics")
         heats_all = load_csv(HEATS_HISTORY_FILE) if os.path.exists(HEATS_HISTORY_FILE) else pd.DataFrame()
         if not heats_all.empty:
             heats_all["Date"] = heats_all["Date"].apply(normalize_date_str)
-            heats_all["Grade_Category"] = heats_all["grade"].apply(
-                normalize_grade) if "grade" in heats_all.columns else "A36"
-            for col in ["Calc_Heat_Weight", "si_mn", "h_total_unit", "c_pct", "si_pct", "mn_pct", "s_pct", "p_pct",
-                        "furnace_temp"]:
+            heats_all["Grade_Category"] = (
+                heats_all["grade"].apply(normalize_grade) if "grade" in heats_all.columns else "A36"
+            )
+            for col in [
+                "Calc_Heat_Weight",
+                "si_mn",
+                "h_total_unit",
+                "c_pct",
+                "si_pct",
+                "mn_pct",
+                "s_pct",
+                "p_pct",
+                "furnace_temp",
+            ]:
                 if col in heats_all.columns:
                     heats_all[col] = pd.to_numeric(heats_all[col], errors="coerce").fillna(0.0)
             valid_heats = heats_all[heats_all["Calc_Heat_Weight"] > 0].copy()
@@ -1956,11 +2497,12 @@ with tab_graphs:
             )
             total_all_t = float(grade_full["Total_Tons"].sum())
             grade_full["Share_%"] = (grade_full["Total_Tons"] / total_all_t * 100).round(2) if total_all_t else 0.0
-            grade_full["Units_Per_Ton"] = np.where(grade_full["Total_Tons"] > 0,
-                                                   (grade_full["Total_Units"] / grade_full["Total_Tons"]).round(2), 0.0)
-            grade_full["SiMn_Per_Ton"] = np.where(grade_full["Total_Tons"] > 0,
-                                                  (grade_full["Total_SiMn_kg"] / grade_full["Total_Tons"]).round(2),
-                                                  0.0)
+            grade_full["Units_Per_Ton"] = np.where(
+                grade_full["Total_Tons"] > 0, (grade_full["Total_Units"] / grade_full["Total_Tons"]).round(2), 0.0
+            )
+            grade_full["SiMn_Per_Ton"] = np.where(
+                grade_full["Total_Tons"] > 0, (grade_full["Total_SiMn_kg"] / grade_full["Total_Tons"]).round(2), 0.0
+            )
 
             st.dataframe(grade_full, use_container_width=True, hide_index=True)
 
@@ -1975,13 +2517,17 @@ with tab_graphs:
             st.divider()
             gf1, gf2 = st.columns(2)
             with gf1:
-                sel_g = st.selectbox("Select Grade",
-                                     ["All Grades"] + sorted(valid_heats["Grade_Category"].unique().tolist()),
-                                     key="grade_filter_sel")
+                sel_g = st.selectbox(
+                    "Select Grade",
+                    ["All Grades"] + sorted(valid_heats["Grade_Category"].unique().tolist()),
+                    key="grade_filter_sel",
+                )
             with gf2:
-                sel_gd = st.selectbox("Filter by Date",
-                                      sort_date_strings(valid_heats["Date"].tolist(), ["All Dates"]),
-                                      key="grade_date_sel")
+                sel_gd = st.selectbox(
+                    "Filter by Date",
+                    sort_date_strings(valid_heats["Date"].tolist(), ["All Dates"]),
+                    key="grade_date_sel",
+                )
 
             filtered_heats = valid_heats.copy()
             if sel_g != "All Grades":
@@ -1990,21 +2536,46 @@ with tab_graphs:
                 filtered_heats = filtered_heats[filtered_heats["Date"] == sel_gd]
 
             g_sub1, g_sub2, g_sub3 = st.tabs(
-                ["📦 Production & Weights", "🧪 Chemistry (C, Si, Mn, P, S)", "⚡ Power, Si-Mn & Temp"])
+                ["📦 Production & Weights", "🧪 Chemistry (C, Si, Mn, P, S)", "⚡ Power, Si-Mn & Temp"]
+            )
             with g_sub1:
-                p_cols = [c for c in
-                          ["Date", "sr_no", "grade", "Grade_Category", "strand_1", "strand_2", "strand_3",
-                           "Calc_Heat_Weight"] if c in filtered_heats.columns]
+                p_cols = [
+                    c
+                    for c in [
+                        "Date",
+                        "sr_no",
+                        "grade",
+                        "Grade_Category",
+                        "strand_1",
+                        "strand_2",
+                        "strand_3",
+                        "Calc_Heat_Weight",
+                    ]
+                    if c in filtered_heats.columns
+                ]
                 st.dataframe(filtered_heats[p_cols], use_container_width=True, hide_index=True)
             with g_sub2:
-                c_cols = [c for c in
-                          ["Date", "sr_no", "Grade_Category", "c_pct", "si_pct", "mn_pct", "p_pct", "s_pct"] if
-                          c in filtered_heats.columns]
+                c_cols = [
+                    c
+                    for c in ["Date", "sr_no", "Grade_Category", "c_pct", "si_pct", "mn_pct", "p_pct", "s_pct"]
+                    if c in filtered_heats.columns
+                ]
                 st.dataframe(filtered_heats[c_cols], use_container_width=True, hide_index=True)
             with g_sub3:
-                u_cols = [c for c in
-                          ["Date", "sr_no", "Grade_Category", "si_mn", "mill_scale", "p_ton_units", "h_total_unit",
-                           "furnace_temp"] if c in filtered_heats.columns]
+                u_cols = [
+                    c
+                    for c in [
+                        "Date",
+                        "sr_no",
+                        "Grade_Category",
+                        "si_mn",
+                        "mill_scale",
+                        "p_ton_units",
+                        "h_total_unit",
+                        "furnace_temp",
+                    ]
+                    if c in filtered_heats.columns
+                ]
                 st.dataframe(filtered_heats[u_cols], use_container_width=True, hide_index=True)
 
         # --- CHEMISTRY & SPECTRO OFF-GRADE ALERT LOG (PLANT SPEC SHEET) ---
@@ -2012,22 +2583,28 @@ with tab_graphs:
         st.subheader("🧪 Chemistry & Spectro Off-Grade Alert Log")
 
         GRADE_SPECS = {
-            "A36":          {"C": (0.18, 0.22), "Si": (0.25, 0.35), "Mn": (0.65, 0.75), "S": 0.045, "P": 0.040},
-            "Grade 40":     {"C": (0.24, 0.28), "Si": (0.25, 0.35), "Mn": (0.70, 0.80), "S": 0.035, "P": 0.035},
-            "Grade 60":     {"C": (0.28, 0.32), "Si": (0.25, 0.35), "Mn": (1.20, 1.40), "S": 0.035, "P": 0.035},
+            "A36": {"C": (0.18, 0.22), "Si": (0.25, 0.35), "Mn": (0.65, 0.75), "S": 0.045, "P": 0.040},
+            "Grade 40": {"C": (0.24, 0.28), "Si": (0.25, 0.35), "Mn": (0.70, 0.80), "S": 0.035, "P": 0.035},
+            "Grade 60": {"C": (0.28, 0.32), "Si": (0.25, 0.35), "Mn": (1.20, 1.40), "S": 0.035, "P": 0.035},
             "High Tensile": {"C": (0.18, 0.22), "Si": (0.30, 0.35), "Mn": (1.20, 1.40), "S": 0.035, "P": 0.035},
-            "1030":         {"C": (0.28, 0.34), "Si": (0.25, 0.35), "Mn": (0.65, 0.90), "S": 0.045, "P": 0.040},
-            "1045":         {"C": (0.43, 0.48), "Si": (0.25, 0.35), "Mn": (0.65, 0.90), "S": 0.045, "P": 0.040},
-            "Angles":       {"C": (0.20, 0.28), "Si": (0.25, 0.35), "Mn": (0.65, 0.80), "S": 0.045, "P": 0.040},
-            "Section":      {"C": (0.28, 0.34), "Si": (0.25, 0.35), "Mn": (0.65, 0.90), "S": 0.045, "P": 0.040},
-            "TR":           {"C": (0.00, 0.40), "Si": (0.25, 0.35), "Mn": (0.65, 0.90), "S": 0.045, "P": 0.040},
-            "Rod":          {"C": (0.20, 0.40), "Si": (0.25, 0.35), "Mn": (0.65, 0.90), "S": 0.045, "P": 0.040},
+            "1030": {"C": (0.28, 0.34), "Si": (0.25, 0.35), "Mn": (0.65, 0.90), "S": 0.045, "P": 0.040},
+            "1045": {"C": (0.43, 0.48), "Si": (0.25, 0.35), "Mn": (0.65, 0.90), "S": 0.045, "P": 0.040},
+            "Angles": {"C": (0.20, 0.28), "Si": (0.25, 0.35), "Mn": (0.65, 0.80), "S": 0.045, "P": 0.040},
+            "Section": {"C": (0.28, 0.34), "Si": (0.25, 0.35), "Mn": (0.65, 0.90), "S": 0.045, "P": 0.040},
+            "TR": {"C": (0.00, 0.40), "Si": (0.25, 0.35), "Mn": (0.65, 0.90), "S": 0.045, "P": 0.040},
+            "Rod": {"C": (0.20, 0.40), "Si": (0.25, 0.35), "Mn": (0.65, 0.90), "S": 0.045, "P": 0.040},
         }
 
         with st.expander("📋 View Official Steel Grade Compositions Reference Table", expanded=False):
             ref_rows = [
-                {"Grade / Product": k, "C (%)": f"{v['C'][0]:.2f} - {v['C'][1]:.2f}", "Si (%)": f"{v['Si'][0]:.2f} - {v['Si'][1]:.2f}",
-                 "Mn (%)": f"{v['Mn'][0]:.2f} - {v['Mn'][1]:.2f}", "S (Max %)": f"{v['S']:.3f}", "P (Max %)": f"{v['P']:.3f}"}
+                {
+                    "Grade / Product": k,
+                    "C (%)": f"{v['C'][0]:.2f} - {v['C'][1]:.2f}",
+                    "Si (%)": f"{v['Si'][0]:.2f} - {v['Si'][1]:.2f}",
+                    "Mn (%)": f"{v['Mn'][0]:.2f} - {v['Mn'][1]:.2f}",
+                    "S (Max %)": f"{v['S']:.3f}",
+                    "P (Max %)": f"{v['P']:.3f}",
+                }
                 for k, v in GRADE_SPECS.items()
             ]
             st.dataframe(pd.DataFrame(ref_rows), use_container_width=True, hide_index=True)
@@ -2101,10 +2678,10 @@ with tab_graphs:
                 detail = " | ".join(issues) if issues else "Within Target Spec"
                 return pd.Series([matched_name, status, detail, round(excess_simn_kg, 1)])
 
-
             if not chem_df.empty:
                 chem_df[["Matched_Spec", "Spec_Status", "Deviation_Details", "Excess_SiMn_kg"]] = chem_df.apply(
-                    audit_heat_chemistry, axis=1)
+                    audit_heat_chemistry, axis=1
+                )
 
                 tot_aud = len(chem_df)
                 off_cnt = int((chem_df["Spec_Status"] == "⚠️ Off-Grade").sum())
@@ -2119,24 +2696,45 @@ with tab_graphs:
                     "Filter Chemistry Audit",
                     ["⚠️ Off-Grade Alerts Only", "All Audited Heats"],
                     horizontal=True,
-                    key="chem_alert_filter"
+                    key="chem_alert_filter",
                 )
-                disp_chem = chem_df[
-                    chem_df["Spec_Status"] == "⚠️ Off-Grade"] if view_mode == "⚠️ Off-Grade Alerts Only" else chem_df
-                chem_cols = [c for c in
-                             ["Date", "sr_no", "grade", "Matched_Spec", "Spec_Status", "Deviation_Details", "c_pct",
-                              "si_pct", "mn_pct", "s_pct", "p_pct"] if c in disp_chem.columns]
+                disp_chem = (
+                    chem_df[chem_df["Spec_Status"] == "⚠️ Off-Grade"]
+                    if view_mode == "⚠️ Off-Grade Alerts Only"
+                    else chem_df
+                )
+                chem_cols = [
+                    c
+                    for c in [
+                        "Date",
+                        "sr_no",
+                        "grade",
+                        "Matched_Spec",
+                        "Spec_Status",
+                        "Deviation_Details",
+                        "c_pct",
+                        "si_pct",
+                        "mn_pct",
+                        "s_pct",
+                        "p_pct",
+                    ]
+                    if c in disp_chem.columns
+                ]
                 st.dataframe(disp_chem[chem_cols], use_container_width=True, hide_index=True)
 
                 st.info("No spectro chemistry values (c_pct, si_pct, mn_pct, s_pct, p_pct) found in saved heats yet.")
 
-## TAB 5: ALLOY & RAW MATERIAL STOCK LEDGER
+# TAB 5: ALLOY & RAW MATERIAL STOCK LEDGER
 with tab_stock:
     st.subheader("🪨 Si-Mn & Mill Scale Stock Ledger")
 
     d_stk = load_csv(DAILY_HISTORY_FILE) if os.path.exists(DAILY_HISTORY_FILE) else pd.DataFrame()
     h_stk = load_csv(HEATS_HISTORY_FILE) if os.path.exists(HEATS_HISTORY_FILE) else pd.DataFrame()
-    s_stk = load_csv(STOCK_LEDGER_FILE) if os.path.exists(STOCK_LEDGER_FILE) else pd.DataFrame(columns=["Date", "Material", "Added_kg", "Note"])
+    s_stk = (
+        load_csv(STOCK_LEDGER_FILE)
+        if os.path.exists(STOCK_LEDGER_FILE)
+        else pd.DataFrame(columns=["Date", "Material", "Added_kg", "Note"])
+    )
 
     # Clean & remove Ferro Silicon / empty placeholder rows
     if not s_stk.empty:
@@ -2157,7 +2755,9 @@ with tab_stock:
         latest_simn = float(d_stk["Closing_SiMn"].iloc[0]) if "Closing_SiMn" in d_stk.columns else 0.0
         tot_simn_cons = float(d_stk["SiMn_Consumed_kg"].sum()) if "SiMn_Consumed_kg" in d_stk.columns else 0.0
         tot_mill_cons = float(d_stk["MillScale_Consumed_kg"].sum()) if "MillScale_Consumed_kg" in d_stk.columns else 0.0
-        tot_tons_stk = float(h_stk["Calc_Heat_Weight"].sum()) if (not h_stk.empty and "Calc_Heat_Weight" in h_stk.columns) else 0.0
+        tot_tons_stk = (
+            float(h_stk["Calc_Heat_Weight"].sum()) if (not h_stk.empty and "Calc_Heat_Weight" in h_stk.columns) else 0.0
+        )
         avg_simn_ton = (tot_simn_cons / tot_tons_stk) if tot_tons_stk > 0 else 0.0
 
         sk1, sk2, sk3, sk4 = st.columns(4)
@@ -2186,11 +2786,11 @@ with tab_stock:
             extracted_rows = []
             prompt = (
                 "Extract all Si-Mn (Silico Manganese) and Mill Scale stock arrivals / receipts from this New Shalimar Steel Unit 3 report. "
-                "Return strict JSON with key \"arrivals\": a list of objects, each having: "
-                "\"Date\" (DD-MM-YYYY format), "
-                "\"Material\" (strictly \"Si-Mn\" or \"Mill Scale\"), "
-                "\"Added_kg\" (numeric weight in kilograms; convert tons to kg by multiplying by 1000), "
-                "\"Note\" (Supplier name, Vehicle No, Gate Pass No, or Slip No)."
+                'Return strict JSON with key "arrivals": a list of objects, each having: '
+                '"Date" (DD-MM-YYYY format), '
+                '"Material" (strictly "Si-Mn" or "Mill Scale"), '
+                '"Added_kg" (numeric weight in kilograms; convert tons to kg by multiplying by 1000), '
+                '"Note" (Supplier name, Vehicle No, Gate Pass No, or Slip No).'
             )
 
             for idx, pg_img in enumerate(all_pages):
@@ -2206,12 +2806,16 @@ with tab_stock:
                         if qty > 0:
                             mat_raw = str(item.get("Material", "Si-Mn")).strip().lower()
                             mat_clean = "Mill Scale" if ("mill" in mat_raw or "scale" in mat_raw) else "Si-Mn"
-                            extracted_rows.append({
-                                "Date": normalize_date_str(item.get("Date", pd.Timestamp.now().strftime("%d-%m-%Y"))),
-                                "Material": mat_clean,
-                                "Added_kg": qty,
-                                "Note": str(item.get("Note", "-")).strip() or "-",
-                            })
+                            extracted_rows.append(
+                                {
+                                    "Date": normalize_date_str(
+                                        item.get("Date", pd.Timestamp.now().strftime("%d-%m-%Y"))
+                                    ),
+                                    "Material": mat_clean,
+                                    "Added_kg": qty,
+                                    "Note": str(item.get("Note", "-")).strip() or "-",
+                                }
+                            )
                 except Exception as ex:
                     st.warning(f"Page {idx + 1} extraction notice: {ex}")
                 prog.progress((idx + 1) / max(1, len(all_pages)))
@@ -2231,7 +2835,11 @@ with tab_stock:
     st.markdown("")
     st.markdown("### Daily Si-Mn & Mill Scale Balance Log")
     if not d_stk.empty:
-        bal_cols = [c for c in ["Date", "Opening_SiMn", "SiMn_Consumed_kg", "Closing_SiMn", "MillScale_Consumed_kg"] if c in d_stk.columns]
+        bal_cols = [
+            c
+            for c in ["Date", "Opening_SiMn", "SiMn_Consumed_kg", "Closing_SiMn", "MillScale_Consumed_kg"]
+            if c in d_stk.columns
+        ]
         st.dataframe(d_stk[bal_cols], use_container_width=True, hide_index=True)
     else:
         st.info("No daily lab reports saved yet.")
@@ -2243,7 +2851,10 @@ with tab_stock:
         st.dataframe(s_stk, use_container_width=True, hide_index=True)
 
         with st.expander("🗑️ Delete an Arrival Entry"):
-            del_opts = [f"{i}: {r['Date']} — {r['Material']} (+{r['Added_kg']:,.0f} kg) [{r['Note']}]" for i, r in s_stk.iterrows()]
+            del_opts = [
+                f"{i}: {r['Date']} — {r['Material']} (+{r['Added_kg']:,.0f} kg) [{r['Note']}]"
+                for i, r in s_stk.iterrows()
+            ]
             sel_del = st.selectbox("Select entry to remove", del_opts, key="del_stk_sel")
             if st.button("Delete Selected Entry"):
                 del_idx = int(sel_del.split(":")[0])
@@ -2266,7 +2877,7 @@ with tab_scrap:
             "Upload Daily Scrap In Report Photo(s) — Single or Multiple",
             type=["jpg", "jpeg", "png"],
             accept_multiple_files=True,
-            key="scrap_uploader"
+            key="scrap_uploader",
         )
 
         if sc_files:
@@ -2296,7 +2907,14 @@ with tab_scrap:
                             s_rep = extract_scrap_image(client, Image.open(sf))
                             v_df = pd.DataFrame([v.model_dump() for v in s_rep.vehicles])
                             save_scrap_records(s_rep, v_df)
-                            s_log.append({"File": sf.name, "Date": normalize_date_str(s_rep.report_date), "Vehicles": len(v_df), "Status": "✅ Saved"})
+                            s_log.append(
+                                {
+                                    "File": sf.name,
+                                    "Date": normalize_date_str(s_rep.report_date),
+                                    "Vehicles": len(v_df),
+                                    "Status": "✅ Saved",
+                                }
+                            )
                         except Exception as e:
                             s_log.append({"File": sf.name, "Date": "-", "Vehicles": 0, "Status": f"❌ {str(e)[:65]}"})
                         s_prog.progress((idx + 1) / len(sc_files))
@@ -2312,8 +2930,14 @@ with tab_scrap:
                     st.image(st.session_state["scrap_img"], width=500)
 
             if getattr(s_rep, "report_date", "").endswith(("24", "2024")):
-                s_rep.report_date = s_rep.report_date[:-4] + "2026" if s_rep.report_date.endswith("2024") else s_rep.report_date[:-2] + "26"
-            s_rep.report_date = st.text_input("📅 Report Date (DD-MM-YYYY)", value=normalize_date_str(s_rep.report_date), key="edit_scrap_rep_date")
+                s_rep.report_date = (
+                    s_rep.report_date[:-4] + "2026"
+                    if s_rep.report_date.endswith("2024")
+                    else s_rep.report_date[:-2] + "26"
+                )
+            s_rep.report_date = st.text_input(
+                "📅 Report Date (DD-MM-YYYY)", value=normalize_date_str(s_rep.report_date), key="edit_scrap_rep_date"
+            )
             st.subheader(f"Scrap In Report Date: {s_rep.report_date}")
             v_df = pd.DataFrame([v.model_dump() for v in s_rep.vehicles])
             edited_v_df = st.data_editor(v_df, use_container_width=True, key="edit_scrap_vehicles")
@@ -2328,7 +2952,6 @@ with tab_scrap:
                 save_scrap_records(s_rep, edited_v_df)
                 st.toast(f"Saved Scrap Report for {s_rep.report_date}!", icon="✅")
                 st.rerun()
-
 
     st.divider()
     if os.path.exists(SCRAP_DAILY_FILE) and os.path.exists(SCRAP_VEHICLES_FILE):
@@ -2383,7 +3006,7 @@ with tab_scrap:
             "📥 Download Complete Scrap Ledger Excel",
             data=scrap_xl.getvalue(),
             file_name="Shalimar_Scrap_Ledger.xlsx",
-            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
     else:
         st.info("No scrap reports saved yet. Upload a Daily Scrap In Report photo first.")
@@ -2393,7 +3016,9 @@ with tab_comm:
     st.subheader("📋 Master Commercial, Cost Rates & Billet Dispatch Report")
 
     with st.expander("📤 Upload Master Commercial Report (PDF or Photo)", expanded=True):
-        comm_file = st.file_uploader("Upload Master Commercial Report (PDF or Photo)", type=["pdf", "jpg", "jpeg", "png"], key="comm_up")
+        comm_file = st.file_uploader(
+            "Upload Master Commercial Report (PDF or Photo)", type=["pdf", "jpg", "jpeg", "png"], key="comm_up"
+        )
 
         if comm_file and st.button("🚀 Extract Master Commercial Report", disabled=not api_key):
             c_img = load_uploaded_as_image(comm_file)
@@ -2421,8 +3046,12 @@ with tab_comm:
             c4.metric("Closing Billet Stock", f"{cr.billet_closing_kg:,.0f} kg", f"{cr.billet_closing_pcs} PCS")
             c5.metric("Closing Manganese Stock", f"{cr.manganese_closing_kg:,.0f} kg")
 
-            disp_df = pd.DataFrame([b.model_dump() for b in cr.billet_out_rows]) if cr.billet_out_rows else pd.DataFrame(
-                columns=["party_name", "billet_grade", "billet_size", "billet_details", "pcs", "weight_kg"]
+            disp_df = (
+                pd.DataFrame([b.model_dump() for b in cr.billet_out_rows])
+                if cr.billet_out_rows
+                else pd.DataFrame(
+                    columns=["party_name", "billet_grade", "billet_size", "billet_details", "pcs", "weight_kg"]
+                )
             )
             st.markdown("### 🚚 Daily Billet Report Out (Dispatches)")
             edited_disp = st.data_editor(disp_df, use_container_width=True, key="edit_comm_disp")
@@ -2432,7 +3061,6 @@ with tab_comm:
                 st.toast(f"Saved Commercial Report for {cr.report_date}!", icon="✅")
                 st.rerun()
 
-
     st.divider()
     has_cm = os.path.exists(COMMERCIAL_DAILY_FILE)
     has_dp = os.path.exists(BILLET_DISPATCH_FILE)
@@ -2441,7 +3069,11 @@ with tab_comm:
         cm_hist = load_csv(COMMERCIAL_DAILY_FILE) if has_cm else pd.DataFrame()
         dp_hist = load_csv(BILLET_DISPATCH_FILE) if has_dp else pd.DataFrame()
 
-        tot_disp_kg = float(dp_hist["weight_kg"].sum()) if not dp_hist.empty else (float(cm_hist["Billet_Dispatched_kg"].sum()) if not cm_hist.empty else 0.0)
+        tot_disp_kg = (
+            float(dp_hist["weight_kg"].sum())
+            if not dp_hist.empty
+            else (float(cm_hist["Billet_Dispatched_kg"].sum()) if not cm_hist.empty else 0.0)
+        )
         tot_disp_pcs = int(dp_hist["pcs"].sum()) if not dp_hist.empty else 0
         latest_cost = float(cm_hist.iloc[-1]["Billet_Cost_Rate"]) if not cm_hist.empty else 0.0
         latest_billet_bal = float(cm_hist.iloc[-1]["Billet_Closing_kg"]) if not cm_hist.empty else 0.0
@@ -2457,12 +3089,22 @@ with tab_comm:
             st.markdown("### 🔍 Filter Dispatches by Date, Billet Grade & Size")
             f1, f2, f3 = st.columns(3)
             with f1:
-                sel_d_date = st.selectbox("Filter by Date", sort_date_strings(dp_hist["Date"].tolist(), ["All Dates"]), key="disp_date_f")
+                sel_d_date = st.selectbox(
+                    "Filter by Date", sort_date_strings(dp_hist["Date"].tolist(), ["All Dates"]), key="disp_date_f"
+                )
             with f2:
-                grade_opts = ["All Grades"] + (sorted(dp_hist["billet_grade"].dropna().astype(str).unique().tolist()) if "billet_grade" in dp_hist.columns else [])
+                grade_opts = ["All Grades"] + (
+                    sorted(dp_hist["billet_grade"].dropna().astype(str).unique().tolist())
+                    if "billet_grade" in dp_hist.columns
+                    else []
+                )
                 sel_d_grade = st.selectbox("Filter by Billet Grade", grade_opts, key="disp_grade_f")
             with f3:
-                size_opts = ["All Sizes"] + (sorted(dp_hist["billet_size"].dropna().astype(str).unique().tolist()) if "billet_size" in dp_hist.columns else [])
+                size_opts = ["All Sizes"] + (
+                    sorted(dp_hist["billet_size"].dropna().astype(str).unique().tolist())
+                    if "billet_size" in dp_hist.columns
+                    else []
+                )
                 sel_d_size = st.selectbox("Filter by Billet Size", size_opts, key="disp_size_f")
 
             filt_dp = dp_hist.copy()
@@ -2478,13 +3120,10 @@ with tab_comm:
             if "billet_grade" in filt_dp.columns and "billet_size" in filt_dp.columns:
                 st.markdown("### 📊 Dispatch Breakdown by Billet Grade & Size")
                 gs_sum = filt_dp.groupby(["billet_grade", "billet_size"], as_index=False).agg(
-                    Dispatches=("party_name", "count"),
-                    Total_PCS=("pcs", "sum"),
-                    Total_Weight_kg=("weight_kg", "sum")
+                    Dispatches=("party_name", "count"), Total_PCS=("pcs", "sum"), Total_Weight_kg=("weight_kg", "sum")
                 )
                 gs_sum["Total_Tons"] = gs_sum["Total_Weight_kg"] / 1000.0
                 st.dataframe(gs_sum, use_container_width=True, hide_index=True)
-
 
 
 # TAB 8: MILL STORE & SPARE PARTS INVENTORY (URDU + ENGLISH)
@@ -2508,8 +3147,11 @@ with tab_store:
                         [d for d in wa_store["Date"].astype(str).unique() if d.strip()], reverse=True
                     )
                     sel_store_date = st.selectbox("Select Register Date", dates_list, key="wa_store_date_sel")
-                    view_store = wa_store if sel_store_date == "All Dates" else wa_store[
-                        wa_store["Date"].astype(str) == sel_store_date]
+                    view_store = (
+                        wa_store
+                        if sel_store_date == "All Dates"
+                        else wa_store[wa_store["Date"].astype(str) == sel_store_date]
+                    )
                 else:
                     sel_store_date = "All Dates"
                     view_store = wa_store
@@ -2519,13 +3161,23 @@ with tab_store:
                 s2.metric("📦 Items Consumed", f"{len(view_store)} items")
                 s3.metric("💰 Total Daily Usage", f"Rs {view_store['Amount_Num'].sum():,.0f}")
 
-                show_cols = [c for c in ["Date", "Time", "Item_Name", "Quantity", "Unit", "Amount_Rs", "Page_Total_Rs"] if c in view_store.columns]
-                st.dataframe(view_store[show_cols].iloc[::-1] if show_cols else view_store.iloc[::-1], use_container_width=True, hide_index=True)
+                show_cols = [
+                    c
+                    for c in ["Date", "Time", "Item_Name", "Quantity", "Unit", "Amount_Rs", "Page_Total_Rs"]
+                    if c in view_store.columns
+                ]
+                st.dataframe(
+                    view_store[show_cols].iloc[::-1] if show_cols else view_store.iloc[::-1],
+                    use_container_width=True,
+                    hide_index=True,
+                )
     except Exception as _e:
         st.warning(f"Live Store Log notice: {_e}")
 
     with st.expander("📤 Upload Store Report (Multi-Page PDF or Photo)", expanded=True):
-        store_file = st.file_uploader("Upload Store Report PDF or Photo(s)", type=["pdf", "jpg", "jpeg", "png"], key="store_up")
+        store_file = st.file_uploader(
+            "Upload Store Report PDF or Photo(s)", type=["pdf", "jpg", "jpeg", "png"], key="store_up"
+        )
         if store_file and st.button("🚀 Extract Full Store Report (All Pages)", disabled=not api_key):
             pages = load_pdf_all_pages(store_file)
             client = genai.Client(api_key=api_key)
@@ -2567,7 +3219,6 @@ with tab_store:
                 st.toast("Store Inventory saved!", icon="✅")
                 st.rerun()
 
-
     st.divider()
     if os.path.exists(STORE_ITEMS_FILE):
         si_df = load_csv(STORE_ITEMS_FILE)
@@ -2586,7 +3237,6 @@ with tab_store:
             "لبریک": "Oil & Lubricants",
         }
 
-
         def clean_store_cat(val):
             s = str(val).strip()
             if not s or s == "nan" or len(s) <= 2:
@@ -2595,7 +3245,6 @@ with tab_store:
                 if k in s:
                     return v
             return s if s and s != "nan" else "General"
-
 
         if "category" in si_df.columns:
             si_df["Department"] = si_df["category"].apply(clean_store_cat)
@@ -2606,18 +3255,38 @@ with tab_store:
         si_df["Low_Stock"] = pd.to_numeric(si_df["closing_qty"], errors="coerce").fillna(0) <= 5
 
         # Top Section Date Selector (Controls Store KPI Cards, Dept Chart & Stocked Inventory ONLY)
-        inv_date_col = "report_date" if "report_date" in si_df.columns else ("Date" if "Date" in si_df.columns else None)
+        inv_date_col = (
+            "report_date" if "report_date" in si_df.columns else ("Date" if "Date" in si_df.columns else None)
+        )
         if inv_date_col:
             inv_dates = sort_date_strings(si_df[inv_date_col].tolist(), ["All Dates"])
-            sel_inv_date = st.selectbox("📅 Filter Store Inventory & Department Valuation by Date", inv_dates, key="inv_date_sel")
-            inv_scope_df = si_df.copy() if sel_inv_date == "All Dates" else si_df[si_df[inv_date_col].apply(normalize_date_str) == sel_inv_date].copy()
+            sel_inv_date = st.selectbox(
+                "📅 Filter Store Inventory & Department Valuation by Date", inv_dates, key="inv_date_sel"
+            )
+            inv_scope_df = (
+                si_df.copy()
+                if sel_inv_date == "All Dates"
+                else si_df[si_df[inv_date_col].apply(normalize_date_str) == sel_inv_date].copy()
+            )
         else:
             sel_inv_date = "All Dates"
             inv_scope_df = si_df.copy()
 
-        tot_close_val = float(pd.to_numeric(inv_scope_df["closing_amount"], errors="coerce").fillna(0).sum()) if "closing_amount" in inv_scope_df.columns else 0.0
-        tot_rec_val = float(pd.to_numeric(inv_scope_df["received_amount"], errors="coerce").fillna(0).sum()) if "received_amount" in inv_scope_df.columns else 0.0
-        tot_cons_val = float(pd.to_numeric(inv_scope_df["consumed_amount"], errors="coerce").fillna(0).sum()) if "consumed_amount" in inv_scope_df.columns else 0.0
+        tot_close_val = (
+            float(pd.to_numeric(inv_scope_df["closing_amount"], errors="coerce").fillna(0).sum())
+            if "closing_amount" in inv_scope_df.columns
+            else 0.0
+        )
+        tot_rec_val = (
+            float(pd.to_numeric(inv_scope_df["received_amount"], errors="coerce").fillna(0).sum())
+            if "received_amount" in inv_scope_df.columns
+            else 0.0
+        )
+        tot_cons_val = (
+            float(pd.to_numeric(inv_scope_df["consumed_amount"], errors="coerce").fillna(0).sum())
+            if "consumed_amount" in inv_scope_df.columns
+            else 0.0
+        )
         low_stock_cnt = int(inv_scope_df["Low_Stock"].sum())
 
         s1, s2, s3, s4 = st.columns(4)
@@ -2637,17 +3306,23 @@ with tab_store:
                 sd_dept["Department"] = sd_dept["department_urdu"].apply(clean_store_cat)
                 official_6 = ["Refractory", "Mechanical", "Electric", "Oil & Lubricants", "Chemical", "General"]
                 sd_dept = sd_dept[
-                    sd_dept["Department"].isin(official_6) & (sd_dept["amount"] > 100000)].drop_duplicates(
-                    subset=["Department"], keep="first")
-                dept_clean = sd_dept[["Department", "department_urdu", "qty", "amount"]].rename(
-                    columns={"department_urdu": "Urdu", "qty": "Total Qty", "amount": "Valuation (Rs)"}
-                ).sort_values("Valuation (Rs)", ascending=False)
+                    sd_dept["Department"].isin(official_6) & (sd_dept["amount"] > 100000)
+                ].drop_duplicates(subset=["Department"], keep="first")
+                dept_clean = (
+                    sd_dept[["Department", "department_urdu", "qty", "amount"]]
+                    .rename(columns={"department_urdu": "Urdu", "qty": "Total Qty", "amount": "Valuation (Rs)"})
+                    .sort_values("Valuation (Rs)", ascending=False)
+                )
             else:
-                dept_clean = inv_scope_df.groupby("Department", as_index=False).agg(
-                    Items=("item_english", "count"),
-                    Total_Qty=("closing_qty", "sum"),
-                    Valuation_Rs=("closing_amount", "sum")
-                ).sort_values("Valuation_Rs", ascending=False)
+                dept_clean = (
+                    inv_scope_df.groupby("Department", as_index=False)
+                    .agg(
+                        Items=("item_english", "count"),
+                        Total_Qty=("closing_qty", "sum"),
+                        Valuation_Rs=("closing_amount", "sum"),
+                    )
+                    .sort_values("Valuation_Rs", ascending=False)
+                )
             st.dataframe(dept_clean, use_container_width=True, hide_index=True)
 
         with d_col2:
@@ -2679,8 +3354,8 @@ with tab_store:
         if search_q:
             q = search_q.strip().lower()
             view_si = view_si[
-                view_si["item_english"].astype(str).str.lower().str.contains(q, na=False) |
-                view_si["item_urdu"].astype(str).str.lower().str.contains(q, na=False)
+                view_si["item_english"].astype(str).str.lower().str.contains(q, na=False)
+                | view_si["item_urdu"].astype(str).str.lower().str.contains(q, na=False)
             ]
 
         pretty_names = {
@@ -2692,7 +3367,7 @@ with tab_store:
             "closing_qty": "Closing Stock",
             "rate": "Rate (Rs)",
             "closing_amount": "Closing Value (Rs)",
-            "Low_Stock": "Reorder Alert"
+            "Low_Stock": "Reorder Alert",
         }
 
         op_s = pd.to_numeric(view_si.get("opening_qty", 0), errors="coerce").fillna(0)
@@ -2701,7 +3376,22 @@ with tab_store:
         inv_mask = (op_s > 0) | (rc_s > 0) | (cl_s > 0)
         inv_df = view_si[inv_mask].copy()
 
-        inv_cols = [c for c in ["Department", "item_english", "item_urdu", "opening_qty", "received_qty", "consumed_qty", "closing_qty", "rate", "closing_amount", "Low_Stock"] if c in inv_df.columns]
+        inv_cols = [
+            c
+            for c in [
+                "Department",
+                "item_english",
+                "item_urdu",
+                "opening_qty",
+                "received_qty",
+                "consumed_qty",
+                "closing_qty",
+                "rate",
+                "closing_amount",
+                "Low_Stock",
+            ]
+            if c in inv_df.columns
+        ]
         st.markdown(f"#### 📦 Stocked Spare Parts ({len(inv_df)} items)")
         st.dataframe(inv_df[inv_cols].rename(columns=pretty_names), use_container_width=True, hide_index=True)
 
@@ -2717,49 +3407,75 @@ with tab_store:
             for _, r in cons_df.iterrows():
                 amt_val = pd.to_numeric(r.get("closing_amount", 0), errors="coerce")
                 if pd.isna(amt_val) or amt_val == 0:
-                    amt_val = pd.to_numeric(r.get("consumed_qty", 0), errors="coerce") * pd.to_numeric(r.get("rate", 0), errors="coerce")
+                    amt_val = pd.to_numeric(r.get("consumed_qty", 0), errors="coerce") * pd.to_numeric(
+                        r.get("rate", 0), errors="coerce"
+                    )
                 raw_dt = r.get("report_date", r.get("Date", "Uploaded Report"))
-                daily_rows.append({
-                    "Date": normalize_date_str(raw_dt) if str(raw_dt).strip() not in ("", "nan", "None") else "Uploaded Report",
-                    "Department": str(r.get("Department", "General")).strip(),
-                    "Item (English)": str(r.get("item_english", "")).strip(),
-                    "Item (Urdu)": str(r.get("item_urdu", "")).strip(),
-                    "Consumed Qty": pd.to_numeric(r.get("consumed_qty", 0), errors="coerce") or 0,
-                    "Unit": str(r.get("unit", "")).strip(),
-                    "Amount (Rs)": round(float(amt_val or 0), 2),
-                    "Source": "Store Report Upload",
-                })
+                daily_rows.append(
+                    {
+                        "Date": (
+                            normalize_date_str(raw_dt)
+                            if str(raw_dt).strip() not in ("", "nan", "None")
+                            else "Uploaded Report"
+                        ),
+                        "Department": str(r.get("Department", "General")).strip(),
+                        "Item (English)": str(r.get("item_english", "")).strip(),
+                        "Item (Urdu)": str(r.get("item_urdu", "")).strip(),
+                        "Consumed Qty": pd.to_numeric(r.get("consumed_qty", 0), errors="coerce") or 0,
+                        "Unit": str(r.get("unit", "")).strip(),
+                        "Amount (Rs)": round(float(amt_val or 0), 2),
+                        "Source": "Store Report Upload",
+                    }
+                )
 
         wa_c = load_csv(STORE_CONSUMPTION_FILE)
         if not wa_c.empty:
             for _, r in wa_c.iterrows():
                 amt_val = pd.to_numeric(str(r.get("Amount_Rs", 0)).replace(",", "").strip(), errors="coerce")
-                daily_rows.append({
-                    "Date": normalize_date_str(r.get("Date", "")),
-                    "Department": "Store Register",
-                    "Item (English)": str(r.get("Item_Name", "")).strip(),
-                    "Item (Urdu)": "",
-                    "Consumed Qty": pd.to_numeric(r.get("Quantity", 0), errors="coerce") or 0,
-                    "Unit": str(r.get("Unit", "")).strip(),
-                    "Amount (Rs)": round(float(amt_val or 0), 2),
-                    "Source": "Awais WhatsApp",
-                })
+                daily_rows.append(
+                    {
+                        "Date": normalize_date_str(r.get("Date", "")),
+                        "Department": "Store Register",
+                        "Item (English)": str(r.get("Item_Name", "")).strip(),
+                        "Item (Urdu)": "",
+                        "Consumed Qty": pd.to_numeric(r.get("Quantity", 0), errors="coerce") or 0,
+                        "Unit": str(r.get("Unit", "")).strip(),
+                        "Amount (Rs)": round(float(amt_val or 0), 2),
+                        "Source": "Awais WhatsApp",
+                    }
+                )
 
         daily_cons_df = pd.DataFrame(daily_rows)
 
         if not daily_cons_df.empty:
             c_dates = sort_date_strings(daily_cons_df["Date"].tolist(), ["All Dates"])
             sel_c_date = st.selectbox("Filter Daily Consumption by Date", c_dates, key="daily_cons_date_sel")
-            disp_cons = daily_cons_df.copy() if sel_c_date == "All Dates" else daily_cons_df[daily_cons_df["Date"] == sel_c_date].copy()
+            disp_cons = (
+                daily_cons_df.copy()
+                if sel_c_date == "All Dates"
+                else daily_cons_df[daily_cons_df["Date"] == sel_c_date].copy()
+            )
             if "Department" in disp_cons.columns:
                 disp_cons["Department"] = disp_cons.apply(
-                    lambda r: _categorize_store_item(r.get("Department", ""), r.get("Item (English)", ""), r.get("Item (Urdu)", "")),
-                    axis=1
+                    lambda r: _categorize_store_item(
+                        r.get("Department", ""), r.get("Item (English)", ""), r.get("Item (Urdu)", "")
+                    ),
+                    axis=1,
                 )
             for col_chk in ["Item (Urdu)", "Item (English)"]:
                 if col_chk in disp_cons.columns:
-                    disp_cons = disp_cons[~disp_cons[col_chk].astype(str).str.contains("کل خرچ|کل رقم|Total Expense|Grand Total|Total Consumption|^Total$", case=False, na=False)]
-            dedup_cols = [c for c in ["Date", "Item (English)", "Item (Urdu)", "Consumed Qty", "Amount (Rs)"] if c in disp_cons.columns]
+                    disp_cons = disp_cons[
+                        ~disp_cons[col_chk]
+                        .astype(str)
+                        .str.contains(
+                            "کل خرچ|کل رقم|Total Expense|Grand Total|Total Consumption|^Total$", case=False, na=False
+                        )
+                    ]
+            dedup_cols = [
+                c
+                for c in ["Date", "Item (English)", "Item (Urdu)", "Consumed Qty", "Amount (Rs)"]
+                if c in disp_cons.columns
+            ]
             if len(dedup_cols) > 1:
                 disp_cons = disp_cons.drop_duplicates(subset=dedup_cols, keep="last")
             if len(disp_cons) > 2 and "Amount (Rs)" in disp_cons.columns:
@@ -2774,25 +3490,41 @@ with tab_store:
             dc1, dc2, dc3, dc4 = st.columns(4)
             dc1.metric("📅 Selected Date", sel_c_date)
             dc2.metric("🧾 Consumed Items", f"{len(disp_cons):,} items")
-            dc3.metric("📦 Total Qty Consumed", f"{pd.to_numeric(disp_cons['Consumed Qty'], errors='coerce').fillna(0).sum():,.1f}")
-            dc4.metric("💸 Total Consumption Expense", f"Rs {pd.to_numeric(disp_cons['Amount (Rs)'], errors='coerce').fillna(0).sum():,.0f}")
+            dc3.metric(
+                "📦 Total Qty Consumed",
+                f"{pd.to_numeric(disp_cons['Consumed Qty'], errors='coerce').fillna(0).sum():,.1f}",
+            )
+            dc4.metric(
+                "💸 Total Consumption Expense",
+                f"Rs {pd.to_numeric(disp_cons['Amount (Rs)'], errors='coerce').fillna(0).sum():,.0f}",
+            )
 
             st.dataframe(disp_cons, use_container_width=True, hide_index=True)
         else:
-            st.info("No daily consumption items recorded yet. Upload a Store Expense Register page or send one via Awais on WhatsApp.")
+            st.info(
+                "No daily consumption items recorded yet. Upload a Store Expense Register page or send one via Awais on WhatsApp."
+            )
 
-        cons_cols = [c for c in ["Department", "item_english", "item_urdu", "consumed_qty", "rate", "closing_amount"] if c in cons_df.columns]
+        cons_cols = [
+            c
+            for c in ["Department", "item_english", "item_urdu", "consumed_qty", "rate", "closing_amount"]
+            if c in cons_df.columns
+        ]
         store_xl = io.BytesIO()
         with pd.ExcelWriter(store_xl, engine="openpyxl") as writer:
             dept_clean.to_excel(writer, index=False, sheet_name="Departments")
             inv_df[inv_cols].rename(columns=pretty_names).to_excel(writer, index=False, sheet_name="Inventory")
-            cons_df[cons_cols].rename(columns={**pretty_names, "closing_amount": "Expense Amount (Rs)"}).to_excel(writer, index=False, sheet_name="Consumed")
-            inv_df[inv_df["Low_Stock"] == True][inv_cols].rename(columns=pretty_names).to_excel(writer, index=False, sheet_name="Reorder List")
+            cons_df[cons_cols].rename(columns={**pretty_names, "closing_amount": "Expense Amount (Rs)"}).to_excel(
+                writer, index=False, sheet_name="Consumed"
+            )
+            inv_df[inv_df["Low_Stock"] == True][inv_cols].rename(columns=pretty_names).to_excel(
+                writer, index=False, sheet_name="Reorder List"
+            )
         st.download_button(
             "📥 Download Clean Bilingual Store Inventory Excel",
             data=store_xl.getvalue(),
             file_name="New_Shalimar_Store_Inventory.xlsx",
-            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
 
     # TAB 9: EXECUTIVE BILLET COST SHEET & SUPPLIER SCORECARD
@@ -2825,7 +3557,8 @@ with tab_store:
                 if not si_df_c.empty and "consumed_amount" in si_df_c.columns and total_tons_all > 0:
                     store_cons_total = float(si_df_c["consumed_amount"].sum())
                     auto_overhead_ton = (
-                                store_cons_total / total_tons_all) if store_cons_total > 0 else overhead_ton_pkr
+                        (store_cons_total / total_tons_all) if store_cons_total > 0 else overhead_ton_pkr
+                    )
                 else:
                     auto_overhead_ton = overhead_ton_pkr
 
@@ -2833,7 +3566,6 @@ with tab_store:
                     Heats=("sr_no", "count"),
                     Tons=("Calc_Heat_Weight", "sum"),
                     Units=("h_total_unit", "sum"),
-
                     SiMn_kg=("si_mn", "sum"),
                 )
                 g_cost["Units/Ton"] = (g_cost["Units"] / g_cost["Tons"]).round(1)
@@ -2845,31 +3577,43 @@ with tab_store:
                 g_cost["Si-Mn Cost (Rs/T)"] = (g_cost["SiMn/Ton (kg)"] * simn_rate_pkr).round(0)
                 g_cost["Store & Overhead (Rs/T)"] = round(auto_overhead_ton, 0)
                 g_cost["Total Cost (Rs/T)"] = (
-                        g_cost["Scrap Cost (Rs/T)"]
-                        + g_cost["Power Cost (Rs/T)"]
-                        + g_cost["Si-Mn Cost (Rs/T)"]
-                        + g_cost["Store & Overhead (Rs/T)"]
+                    g_cost["Scrap Cost (Rs/T)"]
+                    + g_cost["Power Cost (Rs/T)"]
+                    + g_cost["Si-Mn Cost (Rs/T)"]
+                    + g_cost["Store & Overhead (Rs/T)"]
                 )
                 g_cost["Billet Cost (Rs/kg)"] = (g_cost["Total Cost (Rs/T)"] / 1000.0).round(2)
 
-                wt_cost_ton = float(
-                    (g_cost["Total Cost (Rs/T)"] * g_cost["Tons"]).sum() / total_tons_all) if total_tons_all else 0.0
+                wt_cost_ton = (
+                    float((g_cost["Total Cost (Rs/T)"] * g_cost["Tons"]).sum() / total_tons_all)
+                    if total_tons_all
+                    else 0.0
+                )
                 wt_cost_kg = wt_cost_ton / 1000.0
 
                 with st.container(border=True):
                     st.caption(
-                        f"AUTOMATIC PLANT COST SUMMARY  •  SCRAP AVG: Rs {auto_scrap_rate:,.2f}/kg  •  POWER: Rs {solar_tariff_pkr:g}/kWh  •  SI-MN: Rs {simn_rate_pkr:g}/kg")
+                        f"AUTOMATIC PLANT COST SUMMARY  •  SCRAP AVG: Rs {auto_scrap_rate:,.2f}/kg  •  POWER: Rs {solar_tariff_pkr:g}/kWh  •  SI-MN: Rs {simn_rate_pkr:g}/kg"
+                    )
                     m1, m2 = st.columns(2)
                     m1.metric("Avg Billet Cost / kg", f"Rs {wt_cost_kg:,.2f}")
                     m2.metric("Avg Cost / Ton", f"Rs {wt_cost_ton:,.0f}")
 
                 st.markdown("")
-                display_cost = g_cost[[
-                    "Grade_Category", "Heats", "Tons", "Units/Ton",
-                    "Scrap Cost (Rs/T)", "Power Cost (Rs/T)", "Si-Mn Cost (Rs/T)",
-                    "Store & Overhead (Rs/T)", "Total Cost (Rs/T)",
-                    "Billet Cost (Rs/kg)"
-                ]].copy()
+                display_cost = g_cost[
+                    [
+                        "Grade_Category",
+                        "Heats",
+                        "Tons",
+                        "Units/Ton",
+                        "Scrap Cost (Rs/T)",
+                        "Power Cost (Rs/T)",
+                        "Si-Mn Cost (Rs/T)",
+                        "Store & Overhead (Rs/T)",
+                        "Total Cost (Rs/T)",
+                        "Billet Cost (Rs/kg)",
+                    ]
+                ].copy()
 
                 st.dataframe(display_cost, use_container_width=True, hide_index=True)
 
@@ -2880,7 +3624,7 @@ with tab_store:
                     "📥 Download Billet Cost Sheet (.xlsx)",
                     data=cost_xl.getvalue(),
                     file_name="New_Shalimar_Billet_Cost_Sheet.xlsx",
-                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 )
             else:
                 st.info("No heat data saved yet to compute grade-wise melting costs.")
@@ -2900,11 +3644,10 @@ with tab_store:
                 st.dataframe(
                     sup_tbl[["Party", "Trucks", "Total_Weight_kg", "Total_Tons"]],
                     use_container_width=True,
-                    hide_index=True
+                    hide_index=True,
                 )
             else:
                 st.info("No scrap vehicle records saved yet.")
-
 
 
 class GateSecurityEntry(BaseModel):
@@ -2915,6 +3658,7 @@ class GateSecurityEntry(BaseModel):
     gate_pass_no: str
     summary: str
 
+
 GATE_EXTRACT_PROMPT = (
     "You are analyzing a security gate entry from New Shalimar Steel Industries Unit 3 (Lahore, Pakistan). "
     "This may be a photo (gate pass, weighbridge kanta slip, vehicle, or load) OR a guard voice note in Urdu, Punjabi, or English. "
@@ -2923,8 +3667,10 @@ GATE_EXTRACT_PROMPT = (
     "weight_qty (with unit), gate_pass_no, and a concise English summary (translating Urdu/Punjabi speech if audio)."
 )
 
+
 def extract_gate_media_item(file_bytes: bytes, mime_type: str) -> GateSecurityEntry:
     from google.genai import types
+
     raw_keys = str(st.secrets.get("GEMINI_API_KEY", os.getenv("GEMINI_API_KEY", "")))
     key_pool = [k.strip() for k in raw_keys.split(",") if k.strip()]
     clients_to_try = [genai.Client(api_key=k) for k in key_pool] if key_pool else [genai.Client(api_key=api_key)]
@@ -2958,28 +3704,41 @@ def extract_gate_media_item(file_bytes: bytes, mime_type: str) -> GateSecurityEn
                 raise e
     raise RuntimeError(f"Gate media extraction failed: {last_err}")
 
+
 with tab_gate:
     import re
     from datetime import datetime
+
     st.subheader("🚧 Unit 3 Security — Gate Images & Voice Note Ledger")
-    st.caption("Upload WhatsApp 'Export Chat (Attach Media)' .zip OR directly drop gate photos & guard voice notes (.opus, .ogg, .m4a, .jpg).")
+    st.caption(
+        "Upload WhatsApp 'Export Chat (Attach Media)' .zip OR directly drop gate photos & guard voice notes (.opus, .ogg, .m4a, .jpg)."
+    )
 
     gate_uploads = st.file_uploader(
         "Upload U3 Security WhatsApp Export (.zip) or Individual Photos / Voice Notes",
         type=["zip", "jpg", "jpeg", "png", "webp", "opus", "ogg", "m4a", "mp3"],
         accept_multiple_files=True,
-        key="u3_gate_media_up"
+        key="u3_gate_media_up",
     )
 
     if gate_uploads and st.button("🚀 Process Gate Photos & Voice Notes", type="primary"):
         import zipfile
+
         items_queue = []
-        msg_re = re.compile(r"^\[?(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}),?\s+(\d{1,2}:\d{2}(?::\d{2})?\s*(?:[APap][Mm])?)\]?\s*(?:-|\])\s*([^:]+):\s*(.+)$")
+        msg_re = re.compile(
+            r"^\[?(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}),?\s+(\d{1,2}:\d{2}(?::\d{2})?\s*(?:[APap][Mm])?)\]?\s*(?:-|\])\s*([^:]+):\s*(.+)$"
+        )
         attach_re = re.compile(r"([A-Za-z0-9._-]+\.(?:jpg|jpeg|png|webp|opus|ogg|m4a|mp3))", re.IGNORECASE)
 
         MIME_MAP = {
-            ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp",
-            ".opus": "audio/ogg", ".ogg": "audio/ogg", ".m4a": "audio/mp4", ".mp3": "audio/mpeg",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".png": "image/png",
+            ".webp": "image/webp",
+            ".opus": "audio/ogg",
+            ".ogg": "audio/ogg",
+            ".m4a": "audio/mp4",
+            ".mp3": "audio/mpeg",
         }
 
         for up in gate_uploads:
@@ -2997,17 +3756,32 @@ with tab_gate:
                                 d_raw, t_raw, sender, body = m.groups()
                                 att = attach_re.search(body)
                                 if att:
-                                    meta_lookup[att.group(1)] = (normalize_date_str(d_raw.replace("/", "-")), t_raw.strip(), sender.strip())
+                                    meta_lookup[att.group(1)] = (
+                                        normalize_date_str(d_raw.replace("/", "-")),
+                                        t_raw.strip(),
+                                        sender.strip(),
+                                    )
 
                     for bname, full_path in sorted(zip_files.items()):
                         ext = os.path.splitext(bname)[1].lower()
                         if ext in MIME_MAP:
-                            d_s, t_s, snd = meta_lookup.get(bname, (datetime.now().strftime("%d-%m-%Y"), "", "WhatsApp Export"))
+                            d_s, t_s, snd = meta_lookup.get(
+                                bname, (datetime.now().strftime("%d-%m-%Y"), "", "WhatsApp Export")
+                            )
                             items_queue.append((d_s, t_s, snd, bname, zf.read(full_path), MIME_MAP[ext]))
             else:
                 ext = os.path.splitext(up.name)[1].lower()
                 if ext in MIME_MAP:
-                    items_queue.append((datetime.now().strftime("%d-%m-%Y"), datetime.now().strftime("%H:%M"), "Direct Upload", up.name, up.read(), MIME_MAP[ext]))
+                    items_queue.append(
+                        (
+                            datetime.now().strftime("%d-%m-%Y"),
+                            datetime.now().strftime("%H:%M"),
+                            "Direct Upload",
+                            up.name,
+                            up.read(),
+                            MIME_MAP[ext],
+                        )
+                    )
 
         if not items_queue:
             st.warning("No supported images or voice notes found in the uploaded files.")
@@ -3017,19 +3791,21 @@ with tab_gate:
             for idx, (d_s, t_s, snd, fname, fbytes, mime) in enumerate(items_queue):
                 try:
                     res = extract_gate_media_item(fbytes, mime)
-                    extracted_gate.append({
-                        "Date": d_s,
-                        "Time": t_s,
-                        "Direction": res.direction,
-                        "Vehicle_No": res.vehicle_no,
-                        "Material": res.material_type,
-                        "Weight_Qty": res.weight_qty,
-                        "Gate_Pass_No": res.gate_pass_no,
-                        "Summary": res.summary,
-                        "Media_Type": "Voice Note" if mime.startswith("audio/") else "Photo",
-                        "Source_File": fname,
-                        "Sender": snd,
-                    })
+                    extracted_gate.append(
+                        {
+                            "Date": d_s,
+                            "Time": t_s,
+                            "Direction": res.direction,
+                            "Vehicle_No": res.vehicle_no,
+                            "Material": res.material_type,
+                            "Weight_Qty": res.weight_qty,
+                            "Gate_Pass_No": res.gate_pass_no,
+                            "Summary": res.summary,
+                            "Media_Type": "Voice Note" if mime.startswith("audio/") else "Photo",
+                            "Source_File": fname,
+                            "Sender": snd,
+                        }
+                    )
                 except Exception as ex:
                     st.warning(f"Skipped {fname}: {ex}")
                 prog.progress((idx + 1) / len(items_queue))
@@ -3069,12 +3845,15 @@ with tab_gate:
     @st.fragment(run_every="15s")
     def _render_live_gate_panel():
         h1, h2 = st.columns([4, 1])
-        h1.caption(f"🟢 Live Security Feed (15s auto-sync) • Updated: {pd.Timestamp.now(tz='Asia/Karachi').strftime('%H:%M:%S')}")
+        h1.caption(
+            f"🟢 Live Security Feed (15s auto-sync) • Updated: {pd.Timestamp.now(tz='Asia/Karachi').strftime('%H:%M:%S')}"
+        )
         if h2.button("⚡ Refresh Now", key="btn_gate_now", use_container_width=True):
             _fetch_live_gate_df.clear()
         sec_df = _fetch_live_gate_df()
         if not sec_df.empty:
             if not sec_df.empty:
+
                 def _classify_gate_row(row):
                     """Classify a security_gate_log row as 'Employee' or 'Vehicle'."""
                     summary = str(row.get("Summary", "")).lower()
@@ -3082,16 +3861,42 @@ with tab_gate:
                     ident = str(row.get("Vehicle_No", "")).strip()
                     mat = str(row.get("Material", "")).lower()
 
-                    if summary.startswith(
-                            "employee") or "photo + voice" in summary or "unidentified staff" in ident.lower():
+                    if (
+                        summary.startswith("employee")
+                        or "photo + voice" in summary
+                        or "unidentified staff" in ident.lower()
+                    ):
                         return "Employee"
-                    if any(k in mat for k in
-                           ["guard", "supervisor", "operator", "staff", "admin", "manager", "worker", "helper",
-                            "fitter", "electrician"]):
+                    if any(
+                        k in mat
+                        for k in [
+                            "guard",
+                            "supervisor",
+                            "operator",
+                            "staff",
+                            "admin",
+                            "manager",
+                            "worker",
+                            "helper",
+                            "fitter",
+                            "electrician",
+                        ]
+                    ):
                         return "Employee"
-                    if any(k in summary for k in
-                           ["vehicle", "truck", "trolley", "trailer", "loader", "scrap", "billet", "gate pass",
-                            "weighbridge"]):
+                    if any(
+                        k in summary
+                        for k in [
+                            "vehicle",
+                            "truck",
+                            "trolley",
+                            "trailer",
+                            "loader",
+                            "scrap",
+                            "billet",
+                            "gate pass",
+                            "weighbridge",
+                        ]
+                    ):
                         return "Vehicle"
                     if re.match(r"^[A-Za-z]{2,4}[\s\-]?\d{2,4}$", ident):
                         return "Vehicle"
@@ -3099,16 +3904,25 @@ with tab_gate:
                         return "Employee"
                     return "Vehicle" if ident else "Employee"
 
-
                 sec_df["Category"] = sec_df.apply(_classify_gate_row, axis=1)
                 sec_df.columns = [str(c).strip() for c in sec_df.columns]
+
                 def _enrich_gate_row(row):
                     raw_summary = str(row.get("Weight_Qty", "") or "").strip()
                     if raw_summary.lower() in ("nan", "none") or raw_summary.startswith("www."):
                         raw_summary = ""
-                    vals = [str(v).strip() for v in row.values if str(v).strip() and str(v).strip().lower() not in ("nan", "none", "voice note", "photo", "text") and not str(v).strip().startswith("www.") and not str(v).strip().endswith((".ogg", ".jpg", ".jpeg", ".png", ".mp3", ".m4a"))]
+                    vals = [
+                        str(v).strip()
+                        for v in row.values
+                        if str(v).strip()
+                        and str(v).strip().lower() not in ("nan", "none", "voice note", "photo", "text")
+                        and not str(v).strip().startswith("www.")
+                        and not str(v).strip().endswith((".ogg", ".jpg", ".jpeg", ".png", ".mp3", ".m4a"))
+                    ]
                     if not raw_summary:
-                        notes = [v for v in vals if len(v) > 12 and v not in ("Employee", "Vehicle", "IN", "OUT", "CHECK")]
+                        notes = [
+                            v for v in vals if len(v) > 12 and v not in ("Employee", "Vehicle", "IN", "OUT", "CHECK")
+                        ]
                         raw_summary = notes[-1] if notes else ""
                     low = f"{raw_summary} | {' | '.join(vals)}".lower()
                     direction = "CHECK"
@@ -3118,11 +3932,40 @@ with tab_gate:
                             direction = "CHECK" if u == "NEEDS CHECK" else u
                             break
                     if direction == "CHECK":
-                        if any(k in low for k in ["entered", "entering", "came in", "arrived", "coming in", "inside", "entry", "gate in", "آیا", "داخل"]):
+                        if any(
+                            k in low
+                            for k in [
+                                "entered",
+                                "entering",
+                                "came in",
+                                "arrived",
+                                "coming in",
+                                "inside",
+                                "entry",
+                                "gate in",
+                                "آیا",
+                                "داخل",
+                            ]
+                        ):
                             direction = "IN"
-                        elif any(k in low for k in ["exited", "exiting", "left", "went out", "going out", "departed", "dispatched", "gate out", "گیا", "باہر"]):
+                        elif any(
+                            k in low
+                            for k in [
+                                "exited",
+                                "exiting",
+                                "left",
+                                "went out",
+                                "going out",
+                                "departed",
+                                "dispatched",
+                                "gate out",
+                                "گیا",
+                                "باہر",
+                            ]
+                        ):
                             direction = "OUT"
                     return pd.Series([direction, raw_summary])
+
                 sec_df[["Direction", "Summary"]] = sec_df.apply(_enrich_gate_row, axis=1)
                 if st.checkbox("Hide untranscribed empty audio/photo stubs", value=True, key="hide_empty_gate_stubs"):
                     sec_df = sec_df[sec_df["Summary"].astype(str).str.strip() != ""].copy()
@@ -3131,8 +3974,16 @@ with tab_gate:
                     sec_df["Date"] = sec_df["Date"].astype(str).apply(normalize_date_str)
                     all_g_dates = sort_date_strings(sec_df["Date"].tolist())
                     today_g = all_g_dates[0] if all_g_dates else ""
-                    g_opts = [f"Today ({today_g}) — Live 24h"] + [d for d in all_g_dates if d != today_g] + ["All Dates (Full Archive)"]
-                    sel_g_date = st.selectbox("📅 Gate Log Date (Live 24h default — select past date to pull archive)", g_opts, key="gate_archive_date_sel")
+                    g_opts = (
+                        [f"Today ({today_g}) — Live 24h"]
+                        + [d for d in all_g_dates if d != today_g]
+                        + ["All Dates (Full Archive)"]
+                    )
+                    sel_g_date = st.selectbox(
+                        "📅 Gate Log Date (Live 24h default — select past date to pull archive)",
+                        g_opts,
+                        key="gate_archive_date_sel",
+                    )
                     if sel_g_date.startswith("Today ("):
                         sec_df = sec_df[sec_df["Date"] == today_g].copy()
                     elif sel_g_date != "All Dates (Full Archive)":
@@ -3142,17 +3993,21 @@ with tab_gate:
                 veh_df = sec_df[sec_df["Category"] == "Vehicle"]
 
                 k1, k2, k3, k4, k5 = st.columns(5)
-                k1.metric("👷 Employees IN", int((emp_df["Dir_Clean"] == "IN").sum()), delta=f"{len(emp_df)} staff logs")
+                k1.metric(
+                    "👷 Employees IN", int((emp_df["Dir_Clean"] == "IN").sum()), delta=f"{len(emp_df)} staff logs"
+                )
                 k2.metric("🚪 Employees OUT", int((emp_df["Dir_Clean"] == "OUT").sum()))
-                k3.metric("🚛 Vehicles IN", int((veh_df["Dir_Clean"] == "IN").sum()),
-                          delta=f"{len(veh_df)} vehicle logs")
+                k3.metric(
+                    "🚛 Vehicles IN", int((veh_df["Dir_Clean"] == "IN").sum()), delta=f"{len(veh_df)} vehicle logs"
+                )
                 k4.metric("🚚 Vehicles OUT", int((veh_df["Dir_Clean"] == "OUT").sum()))
                 k5.metric("⚠️ Needs Check", int((sec_df["Dir_Clean"] == "CHECK").sum()))
 
                 fc1, fc2 = st.columns([2, 2])
                 f_cat = fc1.radio("Entry Type", ["All", "Employee", "Vehicle"], horizontal=True, key="gate_cat_radio")
-                f_dir = fc2.radio("Filter Movement", ["All", "IN", "OUT", "CHECK"], horizontal=True,
-                                  key="gate_dir_radio")
+                f_dir = fc2.radio(
+                    "Filter Movement", ["All", "IN", "OUT", "CHECK"], horizontal=True, key="gate_dir_radio"
+                )
 
                 disp_sec = sec_df.copy()
                 if f_cat != "All":
@@ -3160,15 +4015,29 @@ with tab_gate:
                 if f_dir != "All":
                     disp_sec = disp_sec[disp_sec["Dir_Clean"] == f_dir]
 
-                disp_cols = [c for c in
-                             ["Date", "Time", "Category", "Direction", "Vehicle_No", "Material", "Weight_Qty",
-                              "Gate_Pass_No", "Summary", "Media_Type", "Sender"] if c in disp_sec.columns]
+                disp_cols = [
+                    c
+                    for c in [
+                        "Date",
+                        "Time",
+                        "Category",
+                        "Direction",
+                        "Vehicle_No",
+                        "Material",
+                        "Weight_Qty",
+                        "Gate_Pass_No",
+                        "Summary",
+                        "Media_Type",
+                        "Sender",
+                    ]
+                    if c in disp_sec.columns
+                ]
                 st.dataframe(
-                    disp_sec[disp_cols].iloc[::-1].rename(
-                        columns={"Vehicle_No": "Employee / Vehicle", "Material": "Role / Material"}),
+                    disp_sec[disp_cols]
+                    .iloc[::-1]
+                    .rename(columns={"Vehicle_No": "Employee / Vehicle", "Material": "Role / Material"}),
                     use_container_width=True,
                     hide_index=True,
                 )
 
     _render_live_gate_panel()
-
