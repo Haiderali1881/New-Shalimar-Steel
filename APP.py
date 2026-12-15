@@ -3947,8 +3947,14 @@ def main() -> None:
                                     "inside",
                                     "entry",
                                     "gate in",
+                                    "came to",
+                                    "on duty",
+                                    "present",
+                                    "reported",
+                                    "at work",
                                     "آیا",
                                     "داخل",
+                                    "حاضر",
                                 ]
                             ):
                                 direction = "IN"
@@ -3963,8 +3969,12 @@ def main() -> None:
                                     "departed",
                                     "dispatched",
                                     "gate out",
+                                    "went home",
+                                    "off duty",
+                                    "leave",
                                     "گیا",
                                     "باہر",
+                                    "چھٹی",
                                 ]
                             ):
                                 direction = "OUT"
@@ -3973,6 +3983,16 @@ def main() -> None:
                     sec_df[["Direction", "Summary"]] = sec_df.apply(_enrich_gate_row, axis=1)
                     if st.checkbox("Hide untranscribed empty audio/photo stubs", value=True, key="hide_empty_gate_stubs"):
                         sec_df = sec_df[sec_df["Summary"].astype(str).str.strip() != ""].copy()
+                    if "Date" in sec_df.columns and "Time" in sec_df.columns:
+                        sec_df["_sort_dt"] = pd.to_datetime(
+                            sec_df["Date"].astype(str).str.strip() + " " + sec_df["Time"].astype(str).str.strip(),
+                            dayfirst=True,
+                            format="mixed",
+                            errors="coerce",
+                        )
+                        sec_df = sec_df.sort_values(by="_sort_dt", ascending=False, na_position="last").drop(
+                            columns=["_sort_dt"]
+                        )
                     sec_df["Dir_Clean"] = sec_df["Direction"]
                     if "Date" in sec_df.columns:
                         sec_df["Date"] = sec_df["Date"].astype(str).apply(normalize_date_str)
@@ -4026,12 +4046,7 @@ def main() -> None:
                             "Time",
                             "Category",
                             "Direction",
-                            "Vehicle_No",
-                            "Material",
-                            "Weight_Qty",
-                            "Gate_Pass_No",
                             "Summary",
-                            "Media_Type",
                             "Sender",
                         ]
                         if c in disp_sec.columns
