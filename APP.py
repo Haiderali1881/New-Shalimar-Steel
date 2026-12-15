@@ -3319,10 +3319,10 @@ with tab_store:
                 )
             else:
                 dept_clean = (
-                    inv_scope_df.groupby("Department", as_index=False)
-                    [["item_english", "closing_qty", "closing_amount"]].agg(cast(Any, {"item_english": "count", "closing_qty": "sum", "closing_amount": "sum"})).rename(
-                        columns={"item_english": "Items", "closing_qty": "Total_Qty", "closing_amount": "Valuation_Rs"}
-                    )
+                    inv_scope_df.groupby("Department")[["item_english", "closing_qty", "closing_amount"]]
+                    .agg({"item_english": "count", "closing_qty": "sum", "closing_amount": "sum"})
+                    .reset_index()
+                    .rename(columns={"item_english": "Items", "closing_qty": "Total_Qty", "closing_amount": "Valuation_Rs"})
                     .sort_values("Valuation_Rs", ascending=False)
                 )
             st.dataframe(dept_clean, use_container_width=True, hide_index=True)
