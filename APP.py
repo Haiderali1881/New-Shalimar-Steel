@@ -2751,6 +2751,10 @@ with tab_store:
             dedup_cols = [c for c in ["Date", "Item (English)", "Item (Urdu)", "Consumed Qty", "Amount (Rs)"] if c in disp_cons.columns]
             if len(dedup_cols) > 1:
                 disp_cons = disp_cons.drop_duplicates(subset=dedup_cols, keep="last")
+            if len(disp_cons) > 2 and "Amount (Rs)" in disp_cons.columns:
+                amts = pd.to_numeric(disp_cons["Amount (Rs)"], errors="coerce").fillna(0).tolist()
+                if abs(amts[-1] - sum(amts[:-1])) <= 200 and amts[-1] > 0:
+                    disp_cons = disp_cons.iloc[:-1].copy()
 
             dc1, dc2, dc3, dc4 = st.columns(4)
             dc1.metric("📅 Selected Date", sel_c_date)
