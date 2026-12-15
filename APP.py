@@ -1341,12 +1341,12 @@ with tab_home:
     weighted_simn_ton = (simn_consumed / total_prod_t) if total_prod_t else 0.0
     avg_daily_simn = (simn_consumed / days_logged) if days_logged else 0.0
 
-    valid_ftemp = f_h["furnace_temp"][f_h["furnace_temp"] > 1000] if not f_h.empty else pd.Series(data=[], dtype="float64")
-    valid_ltemp = f_h["ladle_temp"][f_h["ladle_temp"] > 1000] if not f_h.empty else pd.Series(data=[], dtype="float64")
+    valid_ftemp = f_h["furnace_temp"][f_h["furnace_temp"] > 1000] if not f_h.empty else pd.Series(dtype=float)
+    valid_ltemp = f_h["ladle_temp"][f_h["ladle_temp"] > 1000] if not f_h.empty else pd.Series(dtype=float)
     avg_f_temp = float(valid_ftemp.mean()) if not valid_ftemp.empty else 0.0
     avg_l_temp = float(valid_ltemp.mean()) if not valid_ltemp.empty else 0.0
 
-    nonzero_simn = d_df[d_df["Closing_SiMn"] > 0]["Closing_SiMn"] if not d_df.empty else pd.Series(data=[], dtype="float64")
+    nonzero_simn = d_df[d_df["Closing_SiMn"] > 0]["Closing_SiMn"] if not d_df.empty else pd.Series(dtype=float)
     latest_simn_bal = (
         float(cm_df.iloc[-1]["Mn_Closing_kg"])
         if not cm_df.empty
@@ -1368,7 +1368,7 @@ with tab_home:
 
     total_solar_u = float(f_d["Solar_Units"].sum()) if (not f_d.empty and "Solar_Units" in f_d.columns) else 0.0
     valid_wapda_s = (
-        f_d["WAPDA_Units"].abs() if (not f_d.empty and "WAPDA_Units" in f_d.columns) else pd.Series(data=[], dtype="float64")
+        f_d["WAPDA_Units"].abs() if (not f_d.empty and "WAPDA_Units" in f_d.columns) else pd.Series(dtype=float)
     )
     valid_wapda_s = valid_wapda_s[(valid_wapda_s > 0) & (valid_wapda_s < 100000)]
     total_clean_wapda = float(valid_wapda_s.sum())
@@ -2234,11 +2234,8 @@ with tab_single:
         m5.metric("WAPDA Units", f"{data.wapda_off - data.wapda_on}")
 
         day_grades = df.groupby("Grade_Category", as_index=False).agg(
-            Heats=pd.NamedAgg(column="sr_no", aggfunc="count"),
-            Tons=pd.NamedAgg(column="Calc_Heat_Weight", aggfunc="sum"),
-            SiMn_kg=pd.NamedAgg(column="si_mn", aggfunc="sum"),
-            Units=pd.NamedAgg(column="h_total_unit", aggfunc="sum"),
-        )
+            {"sr_no": "count", "Calc_Heat_Weight": "sum", "si_mn": "sum", "h_total_unit": "sum"}
+        ).rename(columns={"sr_no": "Heats", "Calc_Heat_Weight": "Tons", "si_mn": "SiMn_kg", "h_total_unit": "Units"})
         st.caption(
             "🏷️ Daily Billet Grade Summary (Inspect full Heats, Chemistry & Power tables inside the **Grade Analytics** tab)"
         )
@@ -3121,10 +3118,8 @@ with tab_comm:
             if "billet_grade" in filt_dp.columns and "billet_size" in filt_dp.columns:
                 st.markdown("### 📊 Dispatch Breakdown by Billet Grade & Size")
                 gs_sum = filt_dp.groupby(["billet_grade", "billet_size"], as_index=False).agg(
-                    Dispatches=pd.NamedAgg(column="party_name", aggfunc="count"),
-                    Total_PCS=pd.NamedAgg(column="pcs", aggfunc="sum"),
-                    Total_Weight_kg=pd.NamedAgg(column="weight_kg", aggfunc="sum"),
-                )
+                    {"party_name": "count", "pcs": "sum", "weight_kg": "sum"}
+                ).rename(columns={"party_name": "Dispatches", "pcs": "Total_PCS", "weight_kg": "Total_Weight_kg"})
                 gs_sum["Total_Tons"] = gs_sum["Total_Weight_kg"] / 1000.0
                 st.dataframe(gs_sum, use_container_width=True, hide_index=True)
 
@@ -3319,10 +3314,8 @@ with tab_store:
             else:
                 dept_clean = (
                     inv_scope_df.groupby("Department", as_index=False)
-                    .agg(
-                        Items=pd.NamedAgg(column="item_english", aggfunc="count"),
-                        Total_Qty=pd.NamedAgg(column="closing_qty", aggfunc="sum"),
-                        Valuation_Rs=pd.NamedAgg(column="closing_amount", aggfunc="sum"),
+                    .agg({"item_english": "count", "closing_qty": "sum", "closing_amount": "sum"}).rename(
+                        columns={"item_english": "Items", "closing_qty": "Total_Qty", "closing_amount": "Valuation_Rs"}
                     )
                     .sort_values("Valuation_Rs", ascending=False)
                 )
@@ -3638,9 +3631,8 @@ with tab_store:
                 sv_sup["Party"] = sv_sup["party_name_english"].fillna(sv_sup["party_name_urdu"]).astype(str).str.strip()
 
                 sup_tbl = sv_sup.groupby("Party", as_index=False).agg(
-                    Trucks=pd.NamedAgg(column="sr_no", aggfunc="count"),
-                    Total_Weight_kg=pd.NamedAgg(column="weight_kg", aggfunc="sum"),
-                )
+                    {"sr_no": "count", "weight_kg": "sum"}
+                ).rename(columns={"sr_no": "Trucks", "weight_kg": "Total_Weight_kg"})
                 sup_tbl["Total_Tons"] = (sup_tbl["Total_Weight_kg"] / 1000.0).round(2)
                 sup_tbl = sup_tbl.sort_values("Total_Weight_kg", ascending=False)
 
@@ -3729,7 +3721,7 @@ with tab_gate:
 
         items_queue = []
         msg_re = re.compile(
-            r"^\[?(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}),?\s+(\d{1,2}:\d{2}(?::\d{2})?\s*(?:[APap][Mm])?)]?\s*(?:[-\]])\s*([^:]+):\s*(.+)$"
+            r"^\[?(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}),?\s+(\d{1,2}:\d{2}(?::\d{2})?\s*(?:[APap][Mm])?)]?\s*[-\]]\s*([^:]+):\s*(.+)$"
         )
         attach_re = re.compile(r"([A-Za-z0-9._-]+\.(?:jpg|jpeg|png|webp|opus|ogg|m4a|mp3))", re.IGNORECASE)
 
@@ -3759,7 +3751,7 @@ with tab_gate:
                                 d_raw, t_raw, sender, body = m.groups()
                                 att = attach_re.search(body)
                                 if att:
-                                    meta_lookup[att.group(1)] = (
+                                    meta_lookup[str(att.group(1))] = (
                                         normalize_date_str(d_raw.replace("/", "-")),
                                         t_raw.strip(),
                                         sender.strip(),
