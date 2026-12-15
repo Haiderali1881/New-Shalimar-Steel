@@ -3115,9 +3115,14 @@ with tab_gate:
                 sec_df["Category"] = sec_df.apply(_classify_gate_row, axis=1)
                 sec_df.columns = [str(c).strip() for c in sec_df.columns]
                 def _enrich_gate_row(row):
-                    vals = [str(v).strip() for v in row.values if str(v).strip() and str(v).strip().lower() not in ("nan", "none", "voice note", "photo", "text")]
-                    full_txt = " | ".join(vals)
-                    low = full_txt.lower()
+                    raw_summary = str(row.get("Weight_Qty", "") or "").strip()
+                    if raw_summary.lower() in ("nan", "none") or raw_summary.startswith("www."):
+                        raw_summary = ""
+                    vals = [str(v).strip() for v in row.values if str(v).strip() and str(v).strip().lower() not in ("nan", "none", "voice note", "photo", "text") and not str(v).strip().startswith("www.") and not str(v).strip().endswith((".ogg", ".jpg", ".jpeg", ".png", ".mp3", ".m4a"))]
+                    if not raw_summary:
+                        notes = [v for v in vals if len(v) > 12 and v not in ("Employee", "Vehicle", "IN", "OUT", "CHECK")]
+                        raw_summary = notes[-1] if notes else ""
+                    low = f"{raw_summary} | {' | '.join(vals)}".lower()
                     direction = "CHECK"
                     for v in vals:
                         u = v.upper()
@@ -3129,10 +3134,10 @@ with tab_gate:
                             direction = "IN"
                         elif any(k in low for k in ["exited", "exiting", "left", "went out", "going out", "departed", "dispatched", "gate out", "گیا", "باہر"]):
                             direction = "OUT"
-                    long_notes = [v for v in vals if len(v) > 18 and not v.endswith((".ogg", ".jpg", ".jpeg", ".png", ".mp3", ".m4a"))]
-                    summary_txt = long_notes[-1] if long_notes else (vals[-1] if vals else "")
-                    return pd.Series([direction, summary_txt])
+                    return pd.Series([direction, raw_summary])
                 sec_df[["Direction", "Summary"]] = sec_df.apply(_enrich_gate_row, axis=1)
+                if st.checkbox("Hide untranscribed empty audio/photo stubs", value=True, key="hide_empty_gate_stubs"):
+                    sec_df = sec_df[sec_df["Summary"].astype(str).str.strip() != ""].copy()
                 sec_df["Dir_Clean"] = sec_df["Direction"]
                 if "Date" in sec_df.columns:
                     sec_df["Date"] = sec_df["Date"].astype(str).apply(normalize_date_str)
