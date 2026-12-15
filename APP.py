@@ -731,6 +731,13 @@ def _clean_history_df(path, df):
     return df
 
 def load_csv(path):
+    if path == HEATS_HISTORY_FILE and os.path.exists("seed_heats_history.csv"):
+        cur = pd.read_csv(path) if (os.path.exists(path) and os.path.getsize(path) > 0) else pd.DataFrame()
+        if len(cur) < 50:
+            seed = pd.read_csv("seed_heats_history.csv")
+            merged = _clean_history_df(path, pd.concat([seed, cur], ignore_index=True))
+            merged.to_csv(path, index=False)
+            return merged
     if not path or not os.path.exists(path) or os.path.getsize(path) == 0:
         return pd.DataFrame()
     try:
@@ -745,7 +752,8 @@ def get_gsheet_client():
         gc = gspread.service_account_from_dict(dict(st.secrets["gcp_service_account"]))
         return gc.open_by_url(st.secrets["GSHEET_URL"])
     except Exception as e:
-        st.sidebar.error(f"GSheet Error: {e}")
+        if "429" not in str(e):
+            st.sidebar.error(f"GSheet Error: {e}")
         return None
 EXPECTED_GATE_HEADERS = [
     "Date", "Time", "Category", "Employee_Name", "Vehicle_No",
