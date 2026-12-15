@@ -2234,8 +2234,9 @@ with tab_single:
         m5.metric("WAPDA Units", f"{data.wapda_off - data.wapda_on}")
 
         day_grades = (
-            cast(Any, df.groupby("Grade_Category", as_index=False)[["sr_no", "Calc_Heat_Weight", "si_mn", "h_total_unit"]])
-            .agg(cast(Any, {"sr_no": "count", "Calc_Heat_Weight": "sum", "si_mn": "sum", "h_total_unit": "sum"}))
+            df.groupby("Grade_Category")[["sr_no", "Calc_Heat_Weight", "si_mn", "h_total_unit"]]
+            .agg({"sr_no": "count", "Calc_Heat_Weight": "sum", "si_mn": "sum", "h_total_unit": "sum"})
+            .reset_index()
             .rename(columns={"sr_no": "Heats", "Calc_Heat_Weight": "Tons", "si_mn": "SiMn_kg", "h_total_unit": "Units"})
         )
         st.caption(
@@ -3120,8 +3121,9 @@ with tab_comm:
             if "billet_grade" in filt_dp.columns and "billet_size" in filt_dp.columns:
                 st.markdown("### 📊 Dispatch Breakdown by Billet Grade & Size")
                 gs_sum = (
-                    cast(Any, filt_dp.groupby(["billet_grade", "billet_size"], as_index=False)[["party_name", "pcs", "weight_kg"]])
-                    .agg(cast(Any, {"party_name": "count", "pcs": "sum", "weight_kg": "sum"}))
+                    filt_dp.groupby(["billet_grade", "billet_size"])[["party_name", "pcs", "weight_kg"]]
+                    .agg({"party_name": "count", "pcs": "sum", "weight_kg": "sum"})
+                    .reset_index()
                     .rename(columns={"party_name": "Dispatches", "pcs": "Total_PCS", "weight_kg": "Total_Weight_kg"})
                 )
                 gs_sum["Total_Tons"] = gs_sum["Total_Weight_kg"] / 1000.0
@@ -3635,8 +3637,9 @@ with tab_store:
                 sv_sup["Party"] = sv_sup["party_name_english"].fillna(sv_sup["party_name_urdu"]).astype(str).str.strip()
 
                 sup_tbl = (
-                    cast(Any, sv_sup.groupby("Party", as_index=False)[["sr_no", "weight_kg"]])
-                    .agg(cast(Any, {"sr_no": "count", "weight_kg": "sum"}))
+                    sv_sup.groupby("Party")[["sr_no", "weight_kg"]]
+                    .agg({"sr_no": "count", "weight_kg": "sum"})
+                    .reset_index()
                     .rename(columns={"sr_no": "Trucks", "weight_kg": "Total_Weight_kg"})
                 )
                 sup_tbl["Total_Tons"] = (sup_tbl["Total_Weight_kg"] / 1000.0).round(2)
