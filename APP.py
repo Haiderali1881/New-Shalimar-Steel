@@ -3114,8 +3114,24 @@ with tab_gate:
 
                 sec_df["Category"] = sec_df.apply(_classify_gate_row, axis=1)
                 sec_df.columns = [str(c).strip() for c in sec_df.columns]
-                dir_col = next((c for c in sec_df.columns if c.lower() == "direction"), None)
-                sec_df["Dir_Clean"] = sec_df[dir_col].astype(str).str.strip().str.upper() if dir_col else "CHECK"
+                def _detect_dir(row):
+                    for v in row.values:
+                        s = str(v).strip().upper()
+                        if s in ("IN", "OUT", "CHECK", "NEEDS CHECK"):
+                            return "CHECK" if s == "NEEDS CHECK" else s
+                    return "CHECK"
+                sec_df["Direction"] = sec_df.apply(_detect_dir, axis=1)
+                sec_df["Dir_Clean"] = sec_df["Direction"]
+                if "Date" in sec_df.columns:
+                    sec_df["Date"] = sec_df["Date"].astype(str).apply(normalize_date_str)
+                    all_g_dates = sort_date_strings(sec_df["Date"].tolist())
+                    today_g = all_g_dates[0] if all_g_dates else ""
+                    g_opts = [f"Today ({today_g}) — Live 24h"] + [d for d in all_g_dates if d != today_g] + ["All Dates (Full Archive)"]
+                    sel_g_date = st.selectbox("📅 Gate Log Date (Live 24h default — select past date to pull archive)", g_opts, key="gate_archive_date_sel")
+                    if sel_g_date.startswith("Today ("):
+                        sec_df = sec_df[sec_df["Date"] == today_g].copy()
+                    elif sel_g_date != "All Dates (Full Archive)":
+                        sec_df = sec_df[sec_df["Date"] == sel_g_date].copy()
 
                 emp_df = sec_df[sec_df["Category"] == "Employee"]
                 veh_df = sec_df[sec_df["Category"] == "Vehicle"]
