@@ -790,7 +790,10 @@ def sync_from_gsheets_once(force=False):
             if tab_name in existing_tabs:
                 df_tab = _safe_sheet_df(existing_tabs[tab_name])
                 if not df_tab.empty:
-                    df_tab.to_csv(fname, index=False)
+                    df_loc = load_csv(fname)
+                    if not df_loc.empty and fname in (DAILY_HISTORY_FILE, HEATS_HISTORY_FILE):
+                        df_tab = pd.concat([df_loc, df_tab], ignore_index=True)
+                    _clean_history_df(fname, df_tab).to_csv(fname, index=False)
         st.session_state["gsheet_pulled"] = True
         st.session_state["gsheet_last_pull"] = now_ts
     except Exception as e:
