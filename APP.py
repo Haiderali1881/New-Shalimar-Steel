@@ -1,4 +1,3 @@
-from google.oauth2.service_account import Credentials
 import gspread
 import numpy as np
 import cv2
@@ -383,7 +382,7 @@ def build_company_excel(data: DailyLabReport, df: pd.DataFrame, water_df: pd.Dat
         ("P.Ton Si-Mn", simn_per_ton, "Solar Units", data.solar_units, "Total Heats", len(df)),
     ]
     for idx, (k1, v1, k2, v2, k3, v3) in enumerate(summary_items):
-        r_num = s_row + idx
+        r_num = s_row + int(idx)
         for start_c, label, val in [(1, k1, v1), (6, k2, v2), (11, k3, v3)]:
             ws.merge_cells(start_row=r_num, start_column=start_c, end_row=r_num, end_column=start_c + 2)
             c_lbl = ws.cell(row=r_num, column=start_c, value=label)
@@ -399,7 +398,7 @@ def build_company_excel(data: DailyLabReport, df: pd.DataFrame, water_df: pd.Dat
         ws.merge_cells(start_row=s_row - 1, start_column=17, end_row=s_row - 1, end_column=22)
         ws.cell(row=s_row - 1, column=17, value="WATER REPORT").font = bold_cell
         for idx, wr in water_df.iterrows():
-            r_num = s_row + idx
+            r_num = s_row + int(idx)
             ws.merge_cells(start_row=r_num, start_column=17, end_row=r_num, end_column=18)
             ws.cell(row=r_num, column=17, value=wr.get("parameter", "")).font = bold_cell
             ws.cell(row=r_num, column=19, value=f"In: {wr.get('inlet', '')}").font = cell_font
@@ -1113,7 +1112,7 @@ def push_all_to_gsheets():
                 df_local = load_csv(fname).fillna("")
                 tab_name = fname.replace(".csv", "")[:30]
                 if tab_name not in existing_tabs:
-                    ws = sh.add_worksheet(title=tab_name, rows="2000", cols="30")
+                    ws = sh.add_worksheet(title=tab_name, rows=2000, cols=30)
                     df_up = df_local
                 else:
                     ws = existing_tabs[tab_name]
@@ -1340,12 +1339,12 @@ with tab_home:
     weighted_simn_ton = (simn_consumed / total_prod_t) if total_prod_t else 0.0
     avg_daily_simn = (simn_consumed / days_logged) if days_logged else 0.0
 
-    valid_ftemp = f_h["furnace_temp"][f_h["furnace_temp"] > 1000] if not f_h.empty else pd.Series(dtype=float)
-    valid_ltemp = f_h["ladle_temp"][f_h["ladle_temp"] > 1000] if not f_h.empty else pd.Series(dtype=float)
+    valid_ftemp = f_h["furnace_temp"][f_h["furnace_temp"] > 1000] if not f_h.empty else pd.Series([], dtype=float)
+    valid_ltemp = f_h["ladle_temp"][f_h["ladle_temp"] > 1000] if not f_h.empty else pd.Series([], dtype=float)
     avg_f_temp = float(valid_ftemp.mean()) if not valid_ftemp.empty else 0.0
     avg_l_temp = float(valid_ltemp.mean()) if not valid_ltemp.empty else 0.0
 
-    nonzero_simn = d_df[d_df["Closing_SiMn"] > 0]["Closing_SiMn"] if not d_df.empty else pd.Series(dtype=float)
+    nonzero_simn = d_df[d_df["Closing_SiMn"] > 0]["Closing_SiMn"] if not d_df.empty else pd.Series([], dtype=float)
     latest_simn_bal = (
         float(cm_df.iloc[-1]["Mn_Closing_kg"])
         if not cm_df.empty
@@ -1367,7 +1366,7 @@ with tab_home:
 
     total_solar_u = float(f_d["Solar_Units"].sum()) if (not f_d.empty and "Solar_Units" in f_d.columns) else 0.0
     valid_wapda_s = (
-        f_d["WAPDA_Units"].abs() if (not f_d.empty and "WAPDA_Units" in f_d.columns) else pd.Series(dtype=float)
+        f_d["WAPDA_Units"].abs() if (not f_d.empty and "WAPDA_Units" in f_d.columns) else pd.Series([], dtype=float)
     )
     valid_wapda_s = valid_wapda_s[(valid_wapda_s > 0) & (valid_wapda_s < 100000)]
     total_clean_wapda = float(valid_wapda_s.sum())
@@ -1996,7 +1995,7 @@ def _append_ladle_slip_row(slip: LadleSlipExtraction, sender: str = "Manual Uplo
             ws = (
                 tabs["individual_heats"]
                 if "individual_heats" in tabs
-                else sh.add_worksheet(title="individual_heats", rows="2000", cols="25")
+                else sh.add_worksheet(title="individual_heats", rows=2000, cols=25)
             )
             if not ws.get_all_values():
                 ws.append_row(list(row.keys()))
@@ -2302,10 +2301,10 @@ with tab_bulk:
             processed_log = []
 
             with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
-                for idx, f in enumerate(bulk_files):
-                    status_box.info(f"Processing **{idx + 1} of {len(bulk_files)}**: `{f.name}`...")
+                for idx, up_file in enumerate(bulk_files):
+                    status_box.info(f"Processing **{idx + 1} of {len(bulk_files)}**: `{up_file.name}`...")
                     try:
-                        img = Image.open(f)
+                        img = Image.open(up_file)
                         rep = extract_single_image(client, img)
                         rep_df = process_heats_df(rep.heats)
                         w_df = (
@@ -2322,7 +2321,7 @@ with tab_bulk:
 
                         processed_log.append(
                             {
-                                "File": f.name,
+                                "File": up_file.name,
                                 "Date": safe_date,
                                 "Heats": len(rep_df),
                                 "Tons": float(rep_df["Calc_Heat_Weight"].sum()),
@@ -2333,7 +2332,7 @@ with tab_bulk:
                     except Exception as e:
                         processed_log.append(
                             {
-                                "File": f.name,
+                                "File": up_file.name,
                                 "Date": "-",
                                 "Heats": 0,
                                 "Tons": 0,
