@@ -412,7 +412,7 @@ def save_all_records(data: DailyLabReport, df: pd.DataFrame):
         "Solar_Units": data.solar_units,
     }])
     if os.path.exists(DAILY_HISTORY_FILE):
-        hist = pd.read_csv(DAILY_HISTORY_FILE)
+        hist = load_csv(DAILY_HISTORY_FILE)
         hist["Date"] = hist["Date"].apply(normalize_date_str)
         hist = hist[hist["Date"] != clean_date]
         hist = pd.concat([hist, daily_rec], ignore_index=True)
@@ -423,7 +423,7 @@ def save_all_records(data: DailyLabReport, df: pd.DataFrame):
     heats_copy = df.drop(columns=["lining_no"], errors="ignore").copy()
     heats_copy.insert(0, "Date", clean_date)
     if os.path.exists(HEATS_HISTORY_FILE):
-        h_hist = pd.read_csv(HEATS_HISTORY_FILE)
+        h_hist = load_csv(HEATS_HISTORY_FILE)
         h_hist["Date"] = h_hist["Date"].apply(normalize_date_str)
         h_hist = h_hist[h_hist["Date"] != clean_date]
         h_hist = pd.concat([h_hist, heats_copy], ignore_index=True)
@@ -438,7 +438,7 @@ def save_scrap_records(s_report: DailyScrapReport, v_df: pd.DataFrame):
 
     prod_kg = s_report.production_kg
     if prod_kg == 0 and os.path.exists(DAILY_HISTORY_FILE):
-        dh = pd.read_csv(DAILY_HISTORY_FILE)
+        dh = load_csv(DAILY_HISTORY_FILE)
         dh["NormDate"] = dh["Date"].apply(normalize_date_str)
         match = dh[dh["NormDate"] == clean_date]
         if not match.empty:
@@ -456,7 +456,7 @@ def save_scrap_records(s_report: DailyScrapReport, v_df: pd.DataFrame):
         "Remaining_Balance_kg": rem_bal,
     }])
     if os.path.exists(SCRAP_DAILY_FILE):
-        s_hist = pd.read_csv(SCRAP_DAILY_FILE)
+        s_hist = load_csv(SCRAP_DAILY_FILE)
         s_hist["Date"] = s_hist["Date"].apply(normalize_date_str)
         s_hist = s_hist[s_hist["Date"] != clean_date]
         s_hist = pd.concat([s_hist, daily_scrap], ignore_index=True)
@@ -467,7 +467,7 @@ def save_scrap_records(s_report: DailyScrapReport, v_df: pd.DataFrame):
     v_copy = v_df.copy()
     v_copy.insert(0, "Date", clean_date)
     if os.path.exists(SCRAP_VEHICLES_FILE):
-        vh_hist = pd.read_csv(SCRAP_VEHICLES_FILE)
+        vh_hist = load_csv(SCRAP_VEHICLES_FILE)
         vh_hist["Date"] = vh_hist["Date"].apply(normalize_date_str)
         vh_hist = vh_hist[vh_hist["Date"] != clean_date]
         vh_hist = pd.concat([vh_hist, v_copy], ignore_index=True)
@@ -502,7 +502,7 @@ def save_commercial_records(c_rep: MasterCommercialReport, dispatch_df: pd.DataF
         "Mn_Closing_kg": c_rep.manganese_closing_kg,
     }])
     if os.path.exists(COMMERCIAL_DAILY_FILE):
-        old = pd.read_csv(COMMERCIAL_DAILY_FILE)
+        old = load_csv(COMMERCIAL_DAILY_FILE)
         old["Date"] = old["Date"].apply(normalize_date_str)
         old = old[old["Date"] != clean_date]
         rec = pd.concat([old, rec], ignore_index=True)
@@ -512,7 +512,7 @@ def save_commercial_records(c_rep: MasterCommercialReport, dispatch_df: pd.DataF
         d_copy = dispatch_df.copy()
         d_copy.insert(0, "Date", clean_date)
         if os.path.exists(BILLET_DISPATCH_FILE):
-            old_d = pd.read_csv(BILLET_DISPATCH_FILE)
+            old_d = load_csv(BILLET_DISPATCH_FILE)
             old_d["Date"] = old_d["Date"].apply(normalize_date_str)
             old_d = old_d[old_d["Date"] != clean_date]
             d_copy = pd.concat([old_d, d_copy], ignore_index=True)
@@ -720,8 +720,13 @@ ALL_CSV_TABLES = [
     SCRAP_LEDGER_FILE, STORE_CONSUMPTION_FILE,
 ]
 
-def load_csv(filename):
-    return pd.read_csv(filename) if os.path.exists(filename) else pd.DataFrame()
+def load_csv(path):
+    if not path or not os.path.exists(path) or os.path.getsize(path) == 0:
+        return pd.DataFrame()
+    try:
+        return pd.read_csv(path)
+    except Exception:
+        return pd.DataFrame()
 
 def get_gsheet_client():
     try:
@@ -791,7 +796,7 @@ def push_all_to_gsheets():
         existing_tabs = {ws.title: ws for ws in sh.worksheets()}
         for fname in ALL_CSV_TABLES:
             if os.path.exists(fname):
-                df_local = pd.read_csv(fname).fillna("")
+                df_local = load_csv(fname).fillna("")
                 tab_name = fname.replace(".csv", "")[:30]
                 if tab_name not in existing_tabs:
                     ws = sh.add_worksheet(title=tab_name, rows="2000", cols="30")
@@ -892,10 +897,10 @@ with st.sidebar:
     overhead_ton_pkr = st.number_input("Store & Refractory (Rs/Ton)", min_value=0.0, value=6500.0, step=250.0)
 
 
-    lab_cnt = len(pd.read_csv(DAILY_HISTORY_FILE)) if os.path.exists(DAILY_HISTORY_FILE) else 0
-    scrap_cnt = len(pd.read_csv(SCRAP_DAILY_FILE)) if os.path.exists(SCRAP_DAILY_FILE) else 0
-    comm_cnt = len(pd.read_csv(COMMERCIAL_DAILY_FILE)) if os.path.exists(COMMERCIAL_DAILY_FILE) else 0
-    store_cnt = len(pd.read_csv(STORE_ITEMS_FILE)) if os.path.exists(STORE_ITEMS_FILE) else 0
+    lab_cnt = len(load_csv(DAILY_HISTORY_FILE)) if os.path.exists(DAILY_HISTORY_FILE) else 0
+    scrap_cnt = len(load_csv(SCRAP_DAILY_FILE)) if os.path.exists(SCRAP_DAILY_FILE) else 0
+    comm_cnt = len(load_csv(COMMERCIAL_DAILY_FILE)) if os.path.exists(COMMERCIAL_DAILY_FILE) else 0
+    store_cnt = len(load_csv(STORE_ITEMS_FILE)) if os.path.exists(STORE_ITEMS_FILE) else 0
 
     st.success(f"📁 {lab_cnt} Lab Reports Saved")
     st.info(f"🏗️ {scrap_cnt} Scrap Reports Saved")
@@ -905,7 +910,7 @@ with st.sidebar:
     if st.button("🧹 Clean Duplicate Dates", use_container_width=True):
         for f_path in [DAILY_HISTORY_FILE, HEATS_HISTORY_FILE, SCRAP_DAILY_FILE, SCRAP_VEHICLES_FILE, COMMERCIAL_DAILY_FILE, BILLET_DISPATCH_FILE]:
             if os.path.exists(f_path):
-                tmp = pd.read_csv(f_path)
+                tmp = load_csv(f_path)
                 if "Date" in tmp.columns:
                     tmp["Date"] = tmp["Date"].apply(normalize_date_str)
                     if f_path == SCRAP_VEHICLES_FILE and "vehicle_no" in tmp.columns:
@@ -929,13 +934,13 @@ tab_home, tab_graphs, tab_single, tab_bulk, tab_grades, tab_stock, tab_scrap, ta
 
 # TAB 0: EXECUTIVE OPENING DASHBOARD (CLEAN EXECUTIVE CARD LAYOUT)
 with tab_home:
-    d_df = pd.read_csv(DAILY_HISTORY_FILE) if os.path.exists(DAILY_HISTORY_FILE) else pd.DataFrame()
-    h_df = pd.read_csv(HEATS_HISTORY_FILE) if os.path.exists(HEATS_HISTORY_FILE) else pd.DataFrame()
-    sd_df = pd.read_csv(SCRAP_DAILY_FILE) if os.path.exists(SCRAP_DAILY_FILE) else pd.DataFrame()
-    sv_df = pd.read_csv(SCRAP_VEHICLES_FILE) if os.path.exists(SCRAP_VEHICLES_FILE) else pd.DataFrame()
-    st_df = pd.read_csv(STOCK_LEDGER_FILE) if os.path.exists(STOCK_LEDGER_FILE) else pd.DataFrame()
-    cm_df = pd.read_csv(COMMERCIAL_DAILY_FILE) if os.path.exists(COMMERCIAL_DAILY_FILE) else pd.DataFrame()
-    dp_df = pd.read_csv(BILLET_DISPATCH_FILE) if os.path.exists(BILLET_DISPATCH_FILE) else pd.DataFrame()
+    d_df = load_csv(DAILY_HISTORY_FILE) if os.path.exists(DAILY_HISTORY_FILE) else pd.DataFrame()
+    h_df = load_csv(HEATS_HISTORY_FILE) if os.path.exists(HEATS_HISTORY_FILE) else pd.DataFrame()
+    sd_df = load_csv(SCRAP_DAILY_FILE) if os.path.exists(SCRAP_DAILY_FILE) else pd.DataFrame()
+    sv_df = load_csv(SCRAP_VEHICLES_FILE) if os.path.exists(SCRAP_VEHICLES_FILE) else pd.DataFrame()
+    st_df = load_csv(STOCK_LEDGER_FILE) if os.path.exists(STOCK_LEDGER_FILE) else pd.DataFrame()
+    cm_df = load_csv(COMMERCIAL_DAILY_FILE) if os.path.exists(COMMERCIAL_DAILY_FILE) else pd.DataFrame()
+    dp_df = load_csv(BILLET_DISPATCH_FILE) if os.path.exists(BILLET_DISPATCH_FILE) else pd.DataFrame()
 
     # Chronological Date Sorting (handles both DD-MM-YYYY and DD-MM-YY)
     all_months = set()
@@ -1057,7 +1062,7 @@ with tab_home:
         with st.container(border=True):
             low_active = pd.DataFrame()
             if os.path.exists(STORE_ITEMS_FILE):
-                _si = pd.read_csv(STORE_ITEMS_FILE)
+                _si = load_csv(STORE_ITEMS_FILE)
                 if "closing_qty" in _si.columns:
                     _si["closing_qty"] = pd.to_numeric(_si["closing_qty"], errors="coerce").fillna(0)
                     if "consumed_qty" in _si.columns:
@@ -1325,7 +1330,7 @@ with tab_home:
     st.divider()
     st.markdown("### 🚚 Latest Billet Dispatch")
     if os.path.exists(BILLET_DISPATCH_FILE):
-        disp_home_df = pd.read_csv(BILLET_DISPATCH_FILE)
+        disp_home_df = load_csv(BILLET_DISPATCH_FILE)
         if not disp_home_df.empty and "Date" in disp_home_df.columns:
             disp_home_df["Date"] = disp_home_df["Date"].apply(normalize_date_str)
             disp_home_df["_dt"] = pd.to_datetime(disp_home_df["Date"], format="%d-%m-%Y", errors="coerce")
@@ -1338,7 +1343,7 @@ with tab_home:
 
             yard_billet_str = "—"
             if os.path.exists(COMMERCIAL_DAILY_FILE):
-                cm_home_df = pd.read_csv(COMMERCIAL_DAILY_FILE)
+                cm_home_df = load_csv(COMMERCIAL_DAILY_FILE)
                 if not cm_home_df.empty and "Billet_Closing_kg" in cm_home_df.columns:
                     cm_home_df["Date"] = cm_home_df["Date"].apply(normalize_date_str)
                     cm_home_df["_dt"] = pd.to_datetime(cm_home_df["Date"], format="%d-%m-%Y", errors="coerce")
@@ -1441,7 +1446,7 @@ def _fetch_live_individual_heats():
                 return df_h
     except Exception:
         pass
-    df_local = pd.read_csv(INDIVIDUAL_HEATS_FILE) if os.path.exists(INDIVIDUAL_HEATS_FILE) else pd.DataFrame()
+    df_local = load_csv(INDIVIDUAL_HEATS_FILE) if os.path.exists(INDIVIDUAL_HEATS_FILE) else pd.DataFrame()
     if not df_local.empty and "Date" in df_local.columns and "Heat_No" in df_local.columns:
         df_local["Date"] = df_local["Date"].apply(normalize_date_str)
         df_local = df_local.drop_duplicates(subset=["Date", "Heat_No"], keep="last")
@@ -1791,7 +1796,7 @@ with tab_graphs:
         st.subheader("📈 Monthly Production, Energy & Alloy Analytics")
 
     if os.path.exists(DAILY_HISTORY_FILE):
-        hist_df = pd.read_csv(DAILY_HISTORY_FILE)
+        hist_df = load_csv(DAILY_HISTORY_FILE)
         hist_df["Date"] = hist_df["Date"].apply(normalize_date_str)
         hist_df["Parsed_Date"] = pd.to_datetime(hist_df["Date"], format="%d-%m-%Y", errors="coerce")
         hist_df = hist_df.dropna(subset=["Parsed_Date"]).sort_values("Parsed_Date", ascending=True).reset_index(drop=True)
@@ -1825,7 +1830,7 @@ with tab_graphs:
 
         scrap_m_kg = 0.0
         if os.path.exists(SCRAP_DAILY_FILE):
-            sc_g = pd.read_csv(SCRAP_DAILY_FILE)
+            sc_g = load_csv(SCRAP_DAILY_FILE)
             if not sc_g.empty and "Date" in sc_g.columns and "Total_Scrap_In_kg" in sc_g.columns:
                 sc_g["Date"] = sc_g["Date"].apply(normalize_date_str)
                 sc_g["Parsed_Date"] = pd.to_datetime(sc_g["Date"], format="%d-%m-%Y", errors="coerce")
@@ -1871,7 +1876,7 @@ with tab_graphs:
 # TAB 4: GRADE ANALYTICS & CHEMISTRY AUDIT
     with tab_grades:
         st.subheader("🏷️ Billet Grade Production & Metallurgy Analytics")
-        heats_all = pd.read_csv(HEATS_HISTORY_FILE) if os.path.exists(HEATS_HISTORY_FILE) else pd.DataFrame()
+        heats_all = load_csv(HEATS_HISTORY_FILE) if os.path.exists(HEATS_HISTORY_FILE) else pd.DataFrame()
         if not heats_all.empty:
             heats_all["Date"] = heats_all["Date"].apply(normalize_date_str)
             heats_all["Grade_Category"] = heats_all["grade"].apply(
@@ -1992,7 +1997,7 @@ with tab_graphs:
                 return "Rod", GRADE_SPECS["Rod"]
             return "A36", GRADE_SPECS["A36"]
 
-        heats_all = pd.read_csv(HEATS_HISTORY_FILE) if os.path.exists(HEATS_HISTORY_FILE) else pd.DataFrame()
+        heats_all = load_csv(HEATS_HISTORY_FILE) if os.path.exists(HEATS_HISTORY_FILE) else pd.DataFrame()
         if not heats_all.empty:
             chem_df = heats_all.copy()
             for col in ["c_pct", "si_pct", "mn_pct", "s_pct", "p_pct", "Calc_Heat_Weight"]:
@@ -2072,9 +2077,9 @@ with tab_graphs:
 with tab_stock:
     st.subheader("🪨 Si-Mn & Mill Scale Stock Ledger")
 
-    d_stk = pd.read_csv(DAILY_HISTORY_FILE) if os.path.exists(DAILY_HISTORY_FILE) else pd.DataFrame()
-    h_stk = pd.read_csv(HEATS_HISTORY_FILE) if os.path.exists(HEATS_HISTORY_FILE) else pd.DataFrame()
-    s_stk = pd.read_csv(STOCK_LEDGER_FILE) if os.path.exists(STOCK_LEDGER_FILE) else pd.DataFrame(columns=["Date", "Material", "Added_kg", "Note"])
+    d_stk = load_csv(DAILY_HISTORY_FILE) if os.path.exists(DAILY_HISTORY_FILE) else pd.DataFrame()
+    h_stk = load_csv(HEATS_HISTORY_FILE) if os.path.exists(HEATS_HISTORY_FILE) else pd.DataFrame()
+    s_stk = load_csv(STOCK_LEDGER_FILE) if os.path.exists(STOCK_LEDGER_FILE) else pd.DataFrame(columns=["Date", "Material", "Added_kg", "Note"])
 
     # Clean & remove Ferro Silicon / empty placeholder rows
     if not s_stk.empty:
@@ -2267,8 +2272,8 @@ with tab_scrap:
 
     st.divider()
     if os.path.exists(SCRAP_DAILY_FILE) and os.path.exists(SCRAP_VEHICLES_FILE):
-        sd_df = pd.read_csv(SCRAP_DAILY_FILE)
-        sv_df = pd.read_csv(SCRAP_VEHICLES_FILE)
+        sd_df = load_csv(SCRAP_DAILY_FILE)
+        sv_df = load_csv(SCRAP_VEHICLES_FILE)
 
         sd_df["Date"] = sd_df["Date"].apply(normalize_date_str)
         sv_df["Date"] = sv_df["Date"].apply(normalize_date_str)
@@ -2373,8 +2378,8 @@ with tab_comm:
     has_dp = os.path.exists(BILLET_DISPATCH_FILE)
 
     if has_cm or has_dp:
-        cm_hist = pd.read_csv(COMMERCIAL_DAILY_FILE) if has_cm else pd.DataFrame()
-        dp_hist = pd.read_csv(BILLET_DISPATCH_FILE) if has_dp else pd.DataFrame()
+        cm_hist = load_csv(COMMERCIAL_DAILY_FILE) if has_cm else pd.DataFrame()
+        dp_hist = load_csv(BILLET_DISPATCH_FILE) if has_dp else pd.DataFrame()
 
         tot_disp_kg = float(dp_hist["weight_kg"].sum()) if not dp_hist.empty else (float(cm_hist["Billet_Dispatched_kg"].sum()) if not cm_hist.empty else 0.0)
         tot_disp_pcs = int(dp_hist["pcs"].sum()) if not dp_hist.empty else 0
@@ -2505,8 +2510,8 @@ with tab_store:
 
     st.divider()
     if os.path.exists(STORE_ITEMS_FILE):
-        si_df = pd.read_csv(STORE_ITEMS_FILE)
-        sd_dept = pd.read_csv(STORE_SUMMARY_FILE) if os.path.exists(STORE_SUMMARY_FILE) else pd.DataFrame()
+        si_df = load_csv(STORE_ITEMS_FILE)
+        sd_dept = load_csv(STORE_SUMMARY_FILE) if os.path.exists(STORE_SUMMARY_FILE) else pd.DataFrame()
 
         # Clean & map Urdu categories to clean English names
         cat_map = {
@@ -2720,9 +2725,9 @@ with tab_store:
         c_tab1, c_tab2 = st.tabs(["Grade-Wise Billet Cost Sheet", "Scrap Supplier Summary"])
 
         with c_tab1:
-            cm_df_c = pd.read_csv(COMMERCIAL_DAILY_FILE) if os.path.exists(COMMERCIAL_DAILY_FILE) else pd.DataFrame()
-            sv_df_c = pd.read_csv(SCRAP_VEHICLES_FILE) if os.path.exists(SCRAP_VEHICLES_FILE) else pd.DataFrame()
-            si_df_c = pd.read_csv(STORE_ITEMS_FILE) if os.path.exists(STORE_ITEMS_FILE) else pd.DataFrame()
+            cm_df_c = load_csv(COMMERCIAL_DAILY_FILE) if os.path.exists(COMMERCIAL_DAILY_FILE) else pd.DataFrame()
+            sv_df_c = load_csv(SCRAP_VEHICLES_FILE) if os.path.exists(SCRAP_VEHICLES_FILE) else pd.DataFrame()
+            si_df_c = load_csv(STORE_ITEMS_FILE) if os.path.exists(STORE_ITEMS_FILE) else pd.DataFrame()
 
             if not cm_df_c.empty and float(cm_df_c["Scrap_Avg_Rate"].iloc[-1]) > 0:
                 auto_scrap_rate = float(cm_df_c["Scrap_Avg_Rate"].iloc[-1])
@@ -2735,7 +2740,7 @@ with tab_store:
             burning_loss_pct = 6.5
 
             if os.path.exists(HEATS_HISTORY_FILE):
-                h_cost = pd.read_csv(HEATS_HISTORY_FILE)
+                h_cost = load_csv(HEATS_HISTORY_FILE)
                 h_cost["Grade_Category"] = h_cost["grade"].apply(normalize_grade)
                 h_cost = h_cost[h_cost["Calc_Heat_Weight"] > 0]
 
@@ -2805,7 +2810,7 @@ with tab_store:
 
         with c_tab2:
             if os.path.exists(SCRAP_VEHICLES_FILE):
-                sv_sup = pd.read_csv(SCRAP_VEHICLES_FILE)
+                sv_sup = load_csv(SCRAP_VEHICLES_FILE)
                 sv_sup["Party"] = sv_sup["party_name_english"].fillna(sv_sup["party_name_urdu"]).astype(str).str.strip()
 
                 sup_tbl = sv_sup.groupby("Party", as_index=False).agg(
@@ -2959,7 +2964,7 @@ with tab_gate:
         st.markdown("**Review Extracted Gate Movements (Edit Any Row Before Saving)**")
         edited_gate = st.data_editor(st.session_state["preview_gate_df"], num_rows="dynamic", use_container_width=True)
         if st.button("💾 Save Gate Log & Sync to Google Sheets"):
-            old_g = pd.read_csv(SECURITY_LOG_FILE) if os.path.exists(SECURITY_LOG_FILE) else pd.DataFrame()
+            old_g = load_csv(SECURITY_LOG_FILE) if os.path.exists(SECURITY_LOG_FILE) else pd.DataFrame()
             comb_g = pd.concat([old_g, edited_gate], ignore_index=True)
             comb_g = comb_g.drop_duplicates(subset=["Date", "Source_File", "Summary"], keep="last")
             comb_g.to_csv(SECURITY_LOG_FILE, index=False)
