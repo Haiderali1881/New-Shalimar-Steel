@@ -387,51 +387,45 @@ def build_company_pdf(data: DailyLabReport, df: pd.DataFrame) -> bytes:
     doc.build(elements)
     return buf.getvalue()
 def save_all_records(data: DailyLabReport, df: pd.DataFrame):
-    _purge_dates_from_history([normalize_date_str(data.report_date)])
-    clean_date = normalize_date_str(data.report_date)
-    total_prod = float(df["Calc_Heat_Weight"].sum())
-    total_units = float(df["h_total_unit"].sum())
-    total_simn = float(df["si_mn"].sum())
-    total_mill = float(df["mill_scale"].sum())
-    furnace_per_ton = (total_units / total_prod) if total_prod else 0
-    simn_per_ton = (total_simn / total_prod) if total_prod else 0
-    wapda_total = data.wapda_off - data.wapda_on
+    d_str = normalize_date_str(data.report_date)
+    _purge_dates_from_history([d_str])
 
-    daily_rec = pd.DataFrame([{
-        "Date": clean_date,
+    total_prod = float(df["Calc_Heat_Weight"].sum()) if not df.empty and "Calc_Heat_Weight" in df.columns else 0.0
+    total_units = float(df["h_total_unit"].sum()) if not df.empty and "h_total_unit" in df.columns else 0.0
+    total_simn = float(df["si_mn"].sum()) if not df.empty and "si_mn" in df.columns else 0.0
+    total_ms = float(df["mill_scale"].sum()) if not df.empty and "mill_scale" in df.columns else 0.0
+    per_ton = round(total_units / total_prod, 2) if total_prod else 0.0
+    simn_per_ton = round(total_simn / total_prod, 2) if total_prod else 0.0
+
+    daily_row = pd.DataFrame([{
+        "Date": d_str,
         "Heats": len(df),
-        "Production_Tons": total_prod,
-        "Furnace_Total_Units": total_units,
-        "Units_Per_Ton": furnace_per_ton,
-        "SiMn_Consumed_kg": total_simn,
-        "MillScale_Consumed_kg": total_mill,
+        "Production_Tons": round(total_prod, 3),
+        "Furnace_Total_Units": round(total_units, 1),
+        "Units_Per_Ton": per_ton,
+        "SiMn_Consumed_kg": round(total_simn, 1),
+        "MillScale_Consumed_kg": round(total_ms, 1),
         "SiMn_Per_Ton": simn_per_ton,
         "Opening_SiMn": data.opening_simn,
-        "Closing_SiMn": data.opening_simn - data.consumed_simn,
-        "WAPDA_Units": wapda_total,
+        "Closing_SiMn": round(data.opening_simn - data.consumed_simn, 1),
+        "WAPDA_Units": max(0, data.wapda_off - data.wapda_on),
         "Solar_Units": data.solar_units,
     }])
-    if os.path.exists(DAILY_HISTORY_FILE):
-        hist = load_csv(DAILY_HISTORY_FILE)
-        hist["Date"] = hist["Date"].apply(normalize_date_str)
-        hist = hist[hist["Date"] != clean_date]
-        hist = pd.concat([hist, daily_rec], ignore_index=True)
-    else:
-        hist = daily_rec
-    hist.to_csv(DAILY_HISTORY_FILE, index=False)
 
-    heats_copy = df.drop(columns=["lining_no"], errors="ignore").copy()
-    heats_copy.insert(0, "Date", clean_date)
-    if os.path.exists(HEATS_HISTORY_FILE):
-        h_hist = load_csv(HEATS_HISTORY_FILE)
-        if not h_hist.empty and "Date" in h_hist.columns:
-        h_hist["Date"] = h_hist["Date"].apply(normalize_date_str)
-        h_hist = h_hist[h_hist["Date"] != clean_date]
-        h_hist = pd.concat([h_hist, heats_copy], ignore_index=True)
-    else:
-        h_hist = heats_copy
-    h_hist.to_csv(HEATS_HISTORY_FILE, index=False)
-    push_all_to_gsheets()
+    d_hist = load_csv(DAILY_HISTORY_FILE)
+    if not d_hist.empty and "Date" in d_hist.columns:
+        d_hist["Date"] = d_hist["Date"].astype(str).apply(normalize_date_str)
+        d_hist = d_hist[d_hist["Date"] != d_str]
+    pd.concat([d_hist, daily_row], ignore_index=True).to_csv(DAILY_HISTORY_FILE, index=False)
+
+    h_hist = load_csv(HEATS_HISTORY_FILE)
+    if not h_hist.empty and "Date" in h_hist.columns:
+        h_hist["Date"] = h_hist["Date"].astype(str).apply(normalize_date_str)
+        h_hist = h_hist[h_hist["Date"] != d_str]
+    if not df.empty:
+        df_to_save = df.copy()
+        df_to_save.insert(0, "Date", d_str)
+        pd.concat([h_hist, df_to_save], ignore_index=True).to_csv(HEATS_HISTORY_FILE, index=False)
 
 def save_scrap_records(s_report: DailyScrapReport, v_df: pd.DataFrame):
     clean_date = normalize_date_str(s_report.report_date)
