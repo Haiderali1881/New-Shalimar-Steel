@@ -1019,13 +1019,15 @@ def get_gsheet_client():
 EXPECTED_GATE_HEADERS = [
     "Date",
     "Time",
-    "Sender",
-    "Direction",
+    "Category",
     "Person_Or_Vehicle",
     "Role_Or_Material",
+    "Quantity",
+    "Notes",
     "Summary",
+    "Direction",
     "Media_Type",
-    "Media_File",
+    "Sender",
 ]
 
 
