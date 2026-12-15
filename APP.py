@@ -424,6 +424,7 @@ def save_all_records(data: DailyLabReport, df: pd.DataFrame):
     heats_copy.insert(0, "Date", clean_date)
     if os.path.exists(HEATS_HISTORY_FILE):
         h_hist = load_csv(HEATS_HISTORY_FILE)
+        if not h_hist.empty and "Date" in h_hist.columns:
         h_hist["Date"] = h_hist["Date"].apply(normalize_date_str)
         h_hist = h_hist[h_hist["Date"] != clean_date]
         h_hist = pd.concat([h_hist, heats_copy], ignore_index=True)
