@@ -1019,14 +1019,12 @@ def get_gsheet_client():
 EXPECTED_GATE_HEADERS = [
     "Date",
     "Time",
-    "Category",
-    "Direction",
-    "Employee_Name",
-    "Vehicle_No",
-    "Summary",
     "Sender",
+    "Direction",
+    "Person_Or_Vehicle",
+    "Role_Or_Material",
+    "Summary",
     "Media_Type",
-    "Gate_Pass_No",
     "Media_File",
 ]
 
@@ -3857,11 +3855,6 @@ def main() -> None:
             sec_df = _fetch_live_gate_df()
             if not sec_df.empty:
                 sec_df.columns = [str(c).strip() for c in sec_df.columns]
-                if "Category" in sec_df.columns:
-                    sec_df["Category"] = sec_df["Category"].astype(str).str.strip().replace({"": "Employee", "nan": "Employee"})
-                else:
-                    sec_df["Category"] = "Employee"
-
                 if "Direction" in sec_df.columns:
                     sec_df["Direction"] = (
                         sec_df["Direction"]
@@ -3873,6 +3866,17 @@ def main() -> None:
                 else:
                     sec_df["Direction"] = "CHECK"
                 sec_df["Dir_Clean"] = sec_df["Direction"]
+
+                def _gate_cat(row):
+                    role_mat = str(row.get("Role_Or_Material", "")).lower()
+                    pv = str(row.get("Person_Or_Vehicle", "")).lower()
+                    summ = str(row.get("Summary", "")).lower()
+                    emp_words = ("employee", "visitor", "electrician", "technician", "guard", "supervisor", "operator", "staff", "worker", "helper", "fitter", "manager", "admin", "sir ")
+                    if any(w in role_mat or w in pv or w in summ for w in emp_words):
+                        return "Employee"
+                    return "Vehicle"
+
+                sec_df["Category"] = sec_df.apply(_gate_cat, axis=1)
 
                 if "Date" in sec_df.columns:
                     sec_df["Date"] = sec_df["Date"].astype(str).apply(normalize_date_str)
@@ -3931,8 +3935,8 @@ def main() -> None:
                         "Time",
                         "Category",
                         "Direction",
-                        "Employee_Name",
-                        "Vehicle_No",
+                        "Person_Or_Vehicle",
+                        "Role_Or_Material",
                         "Summary",
                         "Media_Type",
                         "Sender",
