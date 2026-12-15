@@ -772,8 +772,8 @@ def get_gsheet_client():
             st.sidebar.error(f"GSheet Error: {e}")
         return None
 EXPECTED_GATE_HEADERS = [
-    "Date", "Time", "Category", "Employee_Name", "Vehicle_No",
-    "Material", "Summary", "Weight_Qty", "Gate_Pass_No", "Sender", "Direction"
+    "Date", "Time", "Category", "Sender", "Employee_Name",
+    "Vehicle_No", "Material", "Summary", "Weight_Qty", "Gate_Pass_No", "Direction"
 ]
 
 def _safe_sheet_df(ws):
