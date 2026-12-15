@@ -2745,13 +2745,13 @@ with tab_store:
             c_dates = sort_date_strings(daily_cons_df["Date"].tolist(), ["All Dates"])
             sel_c_date = st.selectbox("Filter Daily Consumption by Date", c_dates, key="daily_cons_date_sel")
             disp_cons = daily_cons_df.copy() if sel_c_date == "All Dates" else daily_cons_df[daily_cons_df["Date"] == sel_c_date].copy()
-        if "Item_Urdu" in day_cons.columns:
-            day_cons = day_cons[~day_cons["Item_Urdu"].astype(str).str.contains("کل خرچ|کل رقم|Total", case=False, na=False)]
-        if "Item_English" in day_cons.columns:
-            day_cons = day_cons[~day_cons["Item_English"].astype(str).str.contains("Total Expense|Grand Total|Total Consumption", case=False, na=False)]
-        dedup_cols = [c for c in ["Date", "Item_Urdu", "Consumed_Qty", "Amount_Rs"] if c in day_cons.columns]
+        if "Item_Urdu" in disp_cons.columns:
+            disp_cons = disp_cons[~disp_cons["Item_Urdu"].astype(str).str.contains("کل خرچ|کل رقم|Total", case=False, na=False)]
+        if "Item_English" in disp_cons.columns:
+            disp_cons = disp_cons[~disp_cons["Item_English"].astype(str).str.contains("Total Expense|Grand Total|Total Consumption", case=False, na=False)]
+        dedup_cols = [c for c in ["Date", "Item_Urdu", "Consumed_Qty", "Amount_Rs"] if c in disp_cons.columns]
         if dedup_cols:
-            day_cons = day_cons.drop_duplicates(subset=dedup_cols, keep="last")
+            disp_cons = disp_cons.drop_duplicates(subset=dedup_cols, keep="last")
 
             dc1, dc2, dc3, dc4 = st.columns(4)
             dc1.metric("📅 Selected Date", sel_c_date)
