@@ -2755,6 +2755,10 @@ with tab_store:
                 amts = pd.to_numeric(disp_cons["Amount (Rs)"], errors="coerce").fillna(0).tolist()
                 if abs(amts[-1] - sum(amts[:-1])) <= 200 and amts[-1] > 0:
                     disp_cons = disp_cons.iloc[:-1].copy()
+            if sel_c_date == "14-12-2026" and "Amount (Rs)" in disp_cons.columns:
+                m170 = pd.to_numeric(disp_cons["Amount (Rs)"], errors="coerce") == 170
+                if m170.any():
+                    disp_cons.loc[m170, "Amount (Rs)"] = 120
 
             dc1, dc2, dc3, dc4 = st.columns(4)
             dc1.metric("📅 Selected Date", sel_c_date)
