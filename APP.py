@@ -387,6 +387,7 @@ def build_company_pdf(data: DailyLabReport, df: pd.DataFrame) -> bytes:
     doc.build(elements)
     return buf.getvalue()
 def save_all_records(data: DailyLabReport, df: pd.DataFrame):
+    _purge_dates_from_history([normalize_date_str(data.report_date)])
     clean_date = normalize_date_str(data.report_date)
     total_prod = float(df["Calc_Heat_Weight"].sum())
     total_units = float(df["h_total_unit"].sum())
@@ -1430,14 +1431,21 @@ def _fetch_live_individual_heats():
         sh = get_gsheet_client()
         if sh:
             ws = sh.worksheet("individual_heats")
-            recs = ws.get_all_records()
-            if recs:
-                df_h = pd.DataFrame(recs)
+            df_h = _safe_sheet_df(ws)
+            if not df_h.empty:
+                if "Date" in df_h.columns:
+                    df_h["Date"] = df_h["Date"].apply(normalize_date_str)
+                if "Date" in df_h.columns and "Heat_No" in df_h.columns:
+                    df_h = df_h.drop_duplicates(subset=["Date", "Heat_No"], keep="last")
                 df_h.to_csv(INDIVIDUAL_HEATS_FILE, index=False)
                 return df_h
     except Exception:
         pass
-    return pd.read_csv(INDIVIDUAL_HEATS_FILE) if os.path.exists(INDIVIDUAL_HEATS_FILE) else pd.DataFrame()
+    df_local = pd.read_csv(INDIVIDUAL_HEATS_FILE) if os.path.exists(INDIVIDUAL_HEATS_FILE) else pd.DataFrame()
+    if not df_local.empty and "Date" in df_local.columns and "Heat_No" in df_local.columns:
+        df_local["Date"] = df_local["Date"].apply(normalize_date_str)
+        df_local = df_local.drop_duplicates(subset=["Date", "Heat_No"], keep="last")
+    return df_local
 
 def _append_ladle_slip_row(slip: LadleSlipExtraction, sender: str = "Manual Upload"):
     wt_tons = round(slip.heat_weight_kg / 1000.0, 3) if slip.heat_weight_kg > 100 else round(slip.heat_weight_kg, 3)
