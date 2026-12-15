@@ -2321,6 +2321,9 @@ with tab_scrap:
                 with st.expander("👁️ View Original Scrap Sheet Photo", expanded=False):
                     st.image(st.session_state["scrap_img"], width=500)
 
+            if getattr(s_rep, "report_date", "").endswith(("24", "2024")):
+                s_rep.report_date = s_rep.report_date[:-4] + "2026" if s_rep.report_date.endswith("2024") else s_rep.report_date[:-2] + "26"
+            s_rep.report_date = st.text_input("📅 Report Date (DD-MM-YYYY)", value=normalize_date_str(s_rep.report_date), key="edit_scrap_rep_date")
             st.subheader(f"Scrap In Report Date: {s_rep.report_date}")
             v_df = pd.DataFrame([v.model_dump() for v in s_rep.vehicles])
             edited_v_df = st.data_editor(v_df, use_container_width=True, key="edit_scrap_vehicles")
