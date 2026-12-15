@@ -720,11 +720,26 @@ ALL_CSV_TABLES = [
     SCRAP_LEDGER_FILE, STORE_CONSUMPTION_FILE,
 ]
 
+def _clean_history_df(path, df):
+    if df.empty:
+        return df
+    if "Date" in df.columns:
+        df["Date"] = df["Date"].astype(str).apply(normalize_date_str)
+    if "Grade_Category" in df.columns:
+        df["Grade_Category"] = df["Grade_Category"].astype(str).apply(
+            lambda g: "GIRDER" if ("GIE" in g.upper() or "GIRDER" in g.upper()) else g.strip()
+        )
+    if path == DAILY_HISTORY_FILE and "Date" in df.columns:
+        df = df.drop_duplicates(subset=["Date"], keep="last")
+    elif path == HEATS_HISTORY_FILE and "Date" in df.columns and "sr_no" in df.columns:
+        df = df.drop_duplicates(subset=["Date", "sr_no"], keep="last")
+    return df
+
 def load_csv(path):
     if not path or not os.path.exists(path) or os.path.getsize(path) == 0:
         return pd.DataFrame()
     try:
-        return pd.read_csv(path)
+        return _clean_history_df(path, pd.read_csv(path))
     except Exception:
         return pd.DataFrame()
 
