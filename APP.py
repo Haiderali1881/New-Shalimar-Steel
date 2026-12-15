@@ -902,9 +902,9 @@ with st.sidebar:
         sync_from_gsheets_once()
         st.rerun()
 
-    solar_tariff_pkr = st.number_input("☀️ Industrial Power Rate (Rs/Unit)", min_value=0.0, value=45.0, step=1.0)
-    simn_rate_pkr = st.number_input("Si-Mn Rate (Rs/kg)", min_value=0.0, value=310.0, step=5.0)
-    overhead_ton_pkr = st.number_input("Store & Refractory (Rs/Ton)", min_value=0.0, value=6500.0, step=250.0)
+    solar_tariff_pkr = 45.0
+    simn_rate_pkr = 310.0
+    overhead_ton_pkr = 6500.0
 
 
     lab_cnt = len(load_csv(DAILY_HISTORY_FILE)) if os.path.exists(DAILY_HISTORY_FILE) else 0
