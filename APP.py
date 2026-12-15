@@ -3912,88 +3912,48 @@ def main() -> None:
                     sec_df.columns = [str(c).strip() for c in sec_df.columns]
 
                     def _enrich_gate_row(row):
+                        all_vals = [str(v).strip() for v in row.values if str(v).strip() and str(v).strip().lower() not in ("nan", "none")]
+                        sender_val = ""
+                        media_val = "Text"
+                        for v in all_vals:
+                            vl = v.lower()
+                            if vl.startswith("www.") or ("@" in v and "." in v):
+                                sender_val = v
+                            if vl.startswith("ptt_") or vl.endswith((".ogg", ".opus", ".mp3", ".m4a")) or vl == "voice note":
+                                media_val = "Voice Note"
+                            elif vl.startswith("img_") or vl.endswith((".jpg", ".jpeg", ".png", ".webp")) or vl == "photo":
+                                media_val = "Photo"
+                        if not sender_val:
+                            raw_s = str(row.get("Sender", "") or "").strip()
+                            if raw_s and not raw_s.lower().startswith(("ptt_", "img_", "msg_")) and raw_s.lower() not in ("nan", "none"):
+                                sender_val = raw_s
+
                         raw_summary = str(row.get("Weight_Qty", "") or "").strip()
-                        if raw_summary.lower() in ("nan", "none") or raw_summary.startswith("www."):
+                        if raw_summary.lower() in ("nan", "none") or raw_summary.lower().startswith(("www.", "ptt_", "img_", "msg_")):
                             raw_summary = ""
                         vals = [
-                            str(v).strip()
-                            for v in row.values
-                            if str(v).strip()
-                            and str(v).strip().lower() not in ("nan", "none", "voice note", "photo", "text")
-                            and not str(v).strip().startswith("www.")
-                            and not str(v).strip().endswith((".ogg", ".jpg", ".jpeg", ".png", ".mp3", ".m4a"))
+                            v for v in all_vals
+                            if v.lower() not in ("voice note", "photo", "text", "employee", "vehicle", "in", "out", "check")
+                            and not v.lower().startswith(("www.", "ptt_", "img_", "msg_"))
+                            and not v.lower().endswith((".ogg", ".opus", ".jpg", ".jpeg", ".png", ".mp3", ".m4a"))
                         ]
                         if not raw_summary:
-                            notes = [
-                                v for v in vals if len(v) > 12 and v not in ("Employee", "Vehicle", "IN", "OUT", "CHECK")
-                            ]
+                            notes = [v for v in vals if len(v) > 12]
                             raw_summary = notes[-1] if notes else ""
                         low = f"{raw_summary} | {' | '.join(vals)}".lower()
                         direction = "CHECK"
-                        for v in vals:
+                        for v in all_vals:
                             u = v.upper()
                             if u in ("IN", "OUT", "CHECK", "NEEDS CHECK"):
                                 direction = "CHECK" if u == "NEEDS CHECK" else u
                                 break
                         if direction == "CHECK":
-                            if any(
-                                k in low
-                                for k in [
-                                    "entered",
-                                    "entering",
-                                    "came in",
-                                    "arrived",
-                                    "coming in",
-                                    "inside",
-                                    "entry",
-                                    "gate in",
-                                    "came to",
-                                    "on duty",
-                                    "present",
-                                    "reported",
-                                    "at work",
-                                    "آیا",
-                                    "داخل",
-                                    "حاضر",
-                                ]
-                            ):
+                            if any(k in low for k in ["entered", "entering", "came in", "came to", "arrived", "coming in", "inside", "entry", "gate in", "on duty", "present", "reported", "آیا", "داخل", "حاضر"]):
                                 direction = "IN"
-                            elif any(
-                                k in low
-                                for k in [
-                                    "exited",
-                                    "exiting",
-                                    "left",
-                                    "went out",
-                                    "going out",
-                                    "departed",
-                                    "dispatched",
-                                    "gate out",
-                                    "went home",
-                                    "off duty",
-                                    "leave",
-                                    "گیا",
-                                    "باہر",
-                                    "چھٹی",
-                                ]
-                            ):
+                            elif any(k in low for k in ["exited", "exiting", "left", "went out", "went home", "going out", "departed", "dispatched", "gate out", "off duty", "leave", "گیا", "باہر", "چھٹی"]):
                                 direction = "OUT"
-                        return pd.Series([direction, raw_summary])
-
-                    sec_df[["Direction", "Summary"]] = sec_df.apply(_enrich_gate_row, axis=1)
-                    if st.checkbox("Hide untranscribed empty audio/photo stubs", value=True, key="hide_empty_gate_stubs"):
-                        s_clean = sec_df["Summary"].astype(str).str.strip()
-                        sec_df = sec_df[(s_clean != "") & (~s_clean.str.lower().str.startswith("www."))].copy()
-                    if "Date" in sec_df.columns and "Time" in sec_df.columns:
-                        sec_df["_sort_dt"] = pd.to_datetime(
-                            sec_df["Date"].astype(str).str.strip() + " " + sec_df["Time"].astype(str).str.strip(),
-                            dayfirst=True,
-                            format="mixed",
-                            errors="coerce",
-                        )
-                        sec_df = sec_df.sort_values(by="_sort_dt", ascending=False, na_position="last").drop(
-                            columns=["_sort_dt"]
-                        )
+                        return pd.Series([direction, raw_summary, media_val, sender_val])
+                    sec_df[["Direction", "Summary", "Media", "Sender"]] = sec_df.apply(_enrich_gate_row, axis=1)
                     sec_df["Dir_Clean"] = sec_df["Direction"]
                     if "Date" in sec_df.columns:
                         sec_df["Date"] = sec_df["Date"].astype(str).apply(normalize_date_str)
@@ -4063,13 +4023,17 @@ def main() -> None:
                         ]
                         if c in disp_sec.columns
                     ]
-                    st.dataframe(
-                        disp_sec[disp_cols]
-                        .iloc[::-1]
-                        .rename(columns={"Vehicle_No": "Employee / Vehicle", "Material": "Role / Material"}),
-                        use_container_width=True,
-                        hide_index=True,
-                    )
+                    disp_cols = [c for c in ["Date", "Time", "Category", "Direction", "Summary", "Media", "Sender"] if c in disp_sec.columns]
+                    if "Date" in disp_sec.columns and "Time" in disp_sec.columns:
+                        disp_sec = disp_sec.copy()
+                        disp_sec["_dt_desc"] = pd.to_datetime(
+                            disp_sec["Date"].astype(str).str.strip() + " " + disp_sec["Time"].astype(str).str.strip(),
+                            dayfirst=True,
+                            format="mixed",
+                            errors="coerce",
+                        )
+                        disp_sec = disp_sec.sort_values(by="_dt_desc", ascending=False, na_position="last").drop(columns=["_dt_desc"])
+                    st.dataframe(disp_sec[disp_cols], use_container_width=True, hide_index=True)
 
         _render_live_gate_panel()
 
