@@ -718,11 +718,12 @@ ALL_CSV_TABLES = [
 def _clean_history_df(path, df):
     if df.empty:
         return df
+    df = df.loc[:, ~df.columns.duplicated()].copy()
     if "Date" in df.columns:
         df["Date"] = df["Date"].astype(str).apply(normalize_date_str)
     if "Grade_Category" in df.columns:
         df["Grade_Category"] = df["Grade_Category"].astype(str).apply(
-            lambda g: "GIRDER" if ("GIE" in g.upper() or "GIRDER" in g.upper()) else g.strip()
+            lambda g: "GIRDER" if ("GIE" in str(g).upper() or "GIRDER" in str(g).upper()) else str(g).strip()
         )
     if path == DAILY_HISTORY_FILE and "Date" in df.columns:
         df = df.drop_duplicates(subset=["Date"], keep="last")
