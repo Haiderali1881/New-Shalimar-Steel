@@ -1025,8 +1025,8 @@ EXPECTED_GATE_HEADERS = [
     "Quantity",
     "Notes",
     "Summary",
-    "Direction",
     "Media_Type",
+    "Media_File",
     "Sender",
 ]
 
@@ -3860,16 +3860,18 @@ def main() -> None:
             sec_df = _fetch_live_gate_df()
             if not sec_df.empty:
                 sec_df.columns = [str(c).strip() for c in sec_df.columns]
-                if "Direction" in sec_df.columns:
-                    sec_df["Direction"] = (
-                        sec_df["Direction"]
-                        .astype(str)
-                        .str.strip()
-                        .str.upper()
-                        .replace({"": "CHECK", "NAN": "CHECK", "NEEDS CHECK": "CHECK"})
-                    )
-                else:
-                    sec_df["Direction"] = "CHECK"
+                def _infer_gate_dir(row):
+                    raw_d = str(row.get("Direction", "") or "").strip().upper()
+                    if raw_d in ("IN", "OUT"):
+                        return raw_d
+                    low = str(row.get("Summary", "") or "").lower()
+                    if any(k in low for k in ["entered", "entering", "came in", "came to", "arrived", "coming in", "inside", "entry", "gate in", "on duty", "present", "reported", "آیا", "داخل", "حاضر"]):
+                        return "IN"
+                    if any(k in low for k in ["exited", "exiting", "left", "went out", "went home", "going out", "departed", "dispatched", "gate out", "off duty", "leave", "گیا", "باہر", "چھٹی"]):
+                        return "OUT"
+                    return "CHECK"
+
+                sec_df["Direction"] = sec_df.apply(_infer_gate_dir, axis=1)
                 sec_df["Dir_Clean"] = sec_df["Direction"]
 
                 def _gate_cat(row):
