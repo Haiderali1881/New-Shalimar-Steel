@@ -908,16 +908,15 @@ with st.sidebar:
     st.caption(f"🏪 {store_cnt:,} Store Items Tracked")
 
     if st.button("🧹 Clean Duplicate Dates", use_container_width=True):
-    for fn_d, sub_d in [(DAILY_HISTORY_FILE, ["Date"]), (HEATS_HISTORY_FILE, ["Date", "sr_no"])]:
-        df_c = load_csv(fn_d)
-        if not df_c.empty and "Date" in df_c.columns:
-            df_c["Date"] = df_c["Date"].apply(normalize_date_str)
-            df_c["Grade_Category"] = df_c["Grade_Category"].replace({"2 (FINAL L 57) GIE": "GIRDER", "2 (FINAL L 57 ) GIEDER": "GIRDER"}) if "Grade_Category" in df_c.columns else None
-            if "Grade_Category" in df_c.columns and df_c["Grade_Category"].isna().all():
-                df_c.drop(columns=["Grade_Category"], inplace=True)
-            cols_ok = [c for c in sub_d if c in df_c.columns]
-            df_c = df_c.drop_duplicates(subset=cols_ok, keep="last")
-            df_c.to_csv(fn_d, index=False)
+        for fn_d, sub_d in [(DAILY_HISTORY_FILE, ["Date"]), (HEATS_HISTORY_FILE, ["Date", "sr_no"])]:
+            df_c = load_csv(fn_d)
+            if not df_c.empty and "Date" in df_c.columns:
+                df_c["Date"] = df_c["Date"].apply(normalize_date_str)
+                if "Grade_Category" in df_c.columns:
+                    df_c["Grade_Category"] = df_c["Grade_Category"].replace({"2 (FINAL L 57) GIE": "GIRDER", "2 (FINAL L 57 ) GIEDER": "GIRDER"})
+                cols_ok = [c for c in sub_d if c in df_c.columns]
+                df_c = df_c.drop_duplicates(subset=cols_ok, keep="last")
+                df_c.to_csv(fn_d, index=False)
         for f_path in [DAILY_HISTORY_FILE, HEATS_HISTORY_FILE, SCRAP_DAILY_FILE, SCRAP_VEHICLES_FILE, COMMERCIAL_DAILY_FILE, BILLET_DISPATCH_FILE]:
             if os.path.exists(f_path):
                 tmp = load_csv(f_path)
