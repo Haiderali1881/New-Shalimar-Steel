@@ -4033,6 +4033,16 @@ def main() -> None:
                             errors="coerce",
                         )
                         disp_sec = disp_sec.sort_values(by="_dt_desc", ascending=False, na_position="last").drop(columns=["_dt_desc"])
+                    disp_cols = [c for c in ["Date", "Time", "Category", "Direction", "Summary", "Media", "Sender"] if c in disp_sec.columns]
+                    if "Date" in disp_sec.columns and "Time" in disp_sec.columns:
+                        disp_sec = disp_sec.copy()
+                        disp_sec["_dt_desc"] = pd.to_datetime(
+                            disp_sec["Date"].astype(str).str.strip() + " " + disp_sec["Time"].astype(str).str.strip(),
+                            dayfirst=True,
+                            format="mixed",
+                            errors="coerce",
+                        )
+                        disp_sec = disp_sec.sort_values(by="_dt_desc", ascending=False, na_position="last").drop(columns=["_dt_desc"])
                     st.dataframe(disp_sec[disp_cols], use_container_width=True, hide_index=True)
 
         _render_live_gate_panel()
