@@ -908,6 +908,16 @@ with st.sidebar:
     st.caption(f"🏪 {store_cnt:,} Store Items Tracked")
 
     if st.button("🧹 Clean Duplicate Dates", use_container_width=True):
+    for fn_d, sub_d in [(DAILY_HISTORY_FILE, ["Date"]), (HEATS_HISTORY_FILE, ["Date", "sr_no"])]:
+        df_c = load_csv(fn_d)
+        if not df_c.empty and "Date" in df_c.columns:
+            df_c["Date"] = df_c["Date"].apply(normalize_date_str)
+            df_c["Grade_Category"] = df_c["Grade_Category"].replace({"2 (FINAL L 57) GIE": "GIRDER", "2 (FINAL L 57 ) GIEDER": "GIRDER"}) if "Grade_Category" in df_c.columns else None
+            if "Grade_Category" in df_c.columns and df_c["Grade_Category"].isna().all():
+                df_c.drop(columns=["Grade_Category"], inplace=True)
+            cols_ok = [c for c in sub_d if c in df_c.columns]
+            df_c = df_c.drop_duplicates(subset=cols_ok, keep="last")
+            df_c.to_csv(fn_d, index=False)
         for f_path in [DAILY_HISTORY_FILE, HEATS_HISTORY_FILE, SCRAP_DAILY_FILE, SCRAP_VEHICLES_FILE, COMMERCIAL_DAILY_FILE, BILLET_DISPATCH_FILE]:
             if os.path.exists(f_path):
                 tmp = load_csv(f_path)
@@ -1512,7 +1522,7 @@ def _build_daily_report_from_slips(sel_ladle_date: str, day_slips: pd.DataFrame)
         if tot_u == 0 and ptu > 0:
             tot_u = round(ptu * wt, 1) if ptu < 1200 else ptu
         raw_grade = _str(r, "Sample_Grade", "Grade", default="GIRDER")
-        grade_clean = "GIRDER" if "GIRDER" in raw_grade.upper() or "LOW ALLOY" in raw_grade.upper() else raw_grade
+        grade_clean = "GIRDER" if "GIRDER" in raw_grade.upper() or "GIEDER" in raw_grade.upper() or "LOW ALLOY" in raw_grade.upper() else raw_grade
         compiled_heats.append(HeatRow(
             sr_no=_str(r, "Heat_No", default=str(len(compiled_heats)+1)),
             time_on=_str(r, "Time_ON", "ON_Time"),
