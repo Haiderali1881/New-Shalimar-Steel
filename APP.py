@@ -1,3 +1,4 @@
+import re
 import gspread
 import numpy as np
 import cv2
@@ -1171,6 +1172,14 @@ def get_sorted_dates(series, prefix_options=None):
 
 
 # 3. Clean App UI
+def _purge_dates_from_history(dates_to_drop):
+    for fn in [DAILY_HISTORY_FILE, HEATS_HISTORY_FILE]:
+        df_tmp = load_csv(fn)
+        if not df_tmp.empty and "Date" in df_tmp.columns:
+            df_tmp = df_tmp[~df_tmp["Date"].astype(str).apply(normalize_date_str).isin(dates_to_drop)]
+            df_tmp.to_csv(fn, index=False)
+
+
 def main() -> None:
     st.set_page_config(page_title="New Shalimar Steel", layout="wide")
     sync_from_gsheets_once()
@@ -2082,14 +2091,6 @@ def main() -> None:
             wapda_on=0,
             solar_units=0.0,
         )
-
-
-    def _purge_dates_from_history(dates_to_drop):
-        for fn in [DAILY_HISTORY_FILE, HEATS_HISTORY_FILE]:
-            df_tmp = load_csv(fn)
-            if not df_tmp.empty and "Date" in df_tmp.columns:
-                df_tmp = df_tmp[~df_tmp["Date"].astype(str).apply(normalize_date_str).isin(dates_to_drop)]
-                df_tmp.to_csv(fn, index=False)
 
 
     def _auto_sync_live_ladle_slips_to_history():
@@ -3727,8 +3728,6 @@ def main() -> None:
         )
 
         if gate_uploads and st.button("🚀 Process Gate Photos & Voice Notes", type="primary"):
-            import zipfile
-
             items_queue = []
             msg_re = re.compile(
                 r"^\[?(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}),?\s+(\d{1,2}:\d{2}(?::\d{2})?\s*(?:[APap][Mm])?)]?\s*[-\]]\s*([^:]+):\s*(.+)$"
