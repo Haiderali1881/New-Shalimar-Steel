@@ -2235,7 +2235,7 @@ with tab_single:
 
         day_grades = (
             df.groupby("Grade_Category", as_index=False)[["sr_no", "Calc_Heat_Weight", "si_mn", "h_total_unit"]]
-            .agg({"sr_no": "count", "Calc_Heat_Weight": "sum", "si_mn": "sum", "h_total_unit": "sum"})
+            .agg(cast(Any, {"sr_no": "count", "Calc_Heat_Weight": "sum", "si_mn": "sum", "h_total_unit": "sum"}))
             .rename(columns={"sr_no": "Heats", "Calc_Heat_Weight": "Tons", "si_mn": "SiMn_kg", "h_total_unit": "Units"})
         )
         st.caption(
@@ -3121,7 +3121,7 @@ with tab_comm:
                 st.markdown("### 📊 Dispatch Breakdown by Billet Grade & Size")
                 gs_sum = (
                     filt_dp.groupby(["billet_grade", "billet_size"], as_index=False)[["party_name", "pcs", "weight_kg"]]
-                    .agg({"party_name": "count", "pcs": "sum", "weight_kg": "sum"})
+                    .agg(cast(Any, {"party_name": "count", "pcs": "sum", "weight_kg": "sum"}))
                     .rename(columns={"party_name": "Dispatches", "pcs": "Total_PCS", "weight_kg": "Total_Weight_kg"})
                 )
                 gs_sum["Total_Tons"] = gs_sum["Total_Weight_kg"] / 1000.0
@@ -3318,7 +3318,7 @@ with tab_store:
             else:
                 dept_clean = (
                     inv_scope_df.groupby("Department", as_index=False)
-                    [["item_english", "closing_qty", "closing_amount"]].agg({"item_english": "count", "closing_qty": "sum", "closing_amount": "sum"}).rename(
+                    [["item_english", "closing_qty", "closing_amount"]].agg(cast(Any, {"item_english": "count", "closing_qty": "sum", "closing_amount": "sum"})).rename(
                         columns={"item_english": "Items", "closing_qty": "Total_Qty", "closing_amount": "Valuation_Rs"}
                     )
                     .sort_values("Valuation_Rs", ascending=False)
@@ -3636,7 +3636,7 @@ with tab_store:
 
                 sup_tbl = (
                     sv_sup.groupby("Party", as_index=False)[["sr_no", "weight_kg"]]
-                    .agg({"sr_no": "count", "weight_kg": "sum"})
+                    .agg(cast(Any, {"sr_no": "count", "weight_kg": "sum"}))
                     .rename(columns={"sr_no": "Trucks", "weight_kg": "Total_Weight_kg"})
                 )
                 sup_tbl["Total_Tons"] = (sup_tbl["Total_Weight_kg"] / 1000.0).round(2)
