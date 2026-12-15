@@ -540,12 +540,6 @@ def prepare_image_for_gemini(image: Image.Image, max_dim: int = 1600) -> Image.I
         image = image.resize((int(w * scale), int(h * scale)), Image.Resampling.LANCZOS)
     return image
 
-def load_uploaded_as_image(uploaded_file) -> Image.Image:
-    if uploaded_file.name.lower().endswith(".pdf"):
-        pdf = pdfium.PdfDocument(uploaded_file.read())
-        return pdf[0].render(scale=1.8).to_pil()
-    return Image.open(uploaded_file)
-
 def load_pdf_all_pages(uploaded_file) -> list[Image.Image]:
     if uploaded_file.name.lower().endswith(".pdf"):
         pdf = pdfium.PdfDocument(uploaded_file.read())
@@ -882,10 +876,6 @@ def push_all_to_gsheets():
     except Exception as e:
         st.sidebar.error(f"GSheet Sync Error: {e}")
         return False
-
-def normalize_date_str(val):
-    dt = pd.to_datetime(str(val).strip(), dayfirst=True, format="mixed", errors="coerce")
-    return dt.strftime("%d-%m-%Y") if pd.notna(dt) else str(val).strip()
 
 def sort_date_strings(items, prefix_options=None):
     cleaned = [normalize_date_str(x) for x in items if str(x).strip() and str(x).strip().lower() not in ("nan", "nat", "none")]
@@ -2604,8 +2594,6 @@ with tab_store:
             for k, v in cat_map.items():
                 if k in s:
                     return v
-            return s
-
             return s if s and s != "nan" else "General"
 
 
