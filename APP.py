@@ -3878,10 +3878,10 @@ def main() -> None:
                     role_mat = str(row.get("Role_Or_Material", "")).lower()
                     pv = str(row.get("Person_Or_Vehicle", "")).lower()
                     summ = str(row.get("Summary", "")).lower()
-                    emp_words = ("employee", "visitor", "electrician", "technician", "guard", "supervisor", "operator", "staff", "worker", "helper", "fitter", "manager", "admin", "sir ")
-                    if any(w in role_mat or w in pv or w in summ for w in emp_words):
-                        return "Employee"
-                    return "Vehicle"
+                    veh_words = ("vehicle", "truck", "trolley", "trailer", "loader", "car", "honda", "toyota", "suzuki", "bike", "motorcycle", "scrap", "billet", "cement", "saria", "cargo", "plate")
+                    if any(w in role_mat or w in pv or w in summ for w in veh_words):
+                        return "Vehicle"
+                    return "Employee"
 
                 sec_df["Category"] = sec_df.apply(_gate_cat, axis=1)
 
