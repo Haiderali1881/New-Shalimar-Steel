@@ -4023,6 +4023,14 @@ def main() -> None:
                         ]
                         if c in disp_sec.columns
                     ]
+                    if "Summary" in disp_sec.columns:
+                        disp_sec = disp_sec.copy()
+                        s_str = disp_sec["Summary"].astype(str).str.strip()
+                        is_sender = s_str.str.lower().str.contains("www\.|muhammadidrees|@", regex=True, na=False)
+                        if "Sender" not in disp_sec.columns:
+                            disp_sec["Sender"] = ""
+                        disp_sec.loc[is_sender & (disp_sec["Sender"].astype(str).str.strip() == ""), "Sender"] = s_str[is_sender]
+                        disp_sec.loc[is_sender, "Summary"] = ""
                     disp_cols = [c for c in ["Date", "Time", "Category", "Direction", "Summary", "Media", "Sender"] if c in disp_sec.columns]
                     if "Date" in disp_sec.columns and "Time" in disp_sec.columns:
                         disp_sec = disp_sec.copy()
