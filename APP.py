@@ -798,6 +798,27 @@ def sync_from_gsheets_once(force=False):
             st.sidebar.error(f"GSheet Pull Error: {e}")
 
 
+def _sanitize_gsheet_matrix(rows):
+    import math
+    clean = []
+    for r in rows:
+        cr = []
+        for v in r:
+            if v is None:
+                cr.append("")
+            elif isinstance(v, float) and (math.isnan(v) or math.isinf(v)):
+                cr.append("")
+            else:
+                try:
+                    if pd.isna(v):
+                        cr.append("")
+                        continue
+                except Exception:
+                    pass
+                cr.append(v)
+        clean.append(cr)
+    return clean
+
 def push_all_to_gsheets():
     sh = get_gsheet_client()
     if not sh:
@@ -827,8 +848,8 @@ def push_all_to_gsheets():
                     df_up = df_up.sort_values(sort_cols, ascending=True, na_position="last").drop(
                         columns=["_sort_dt"]).reset_index(drop=True)
                 df_up.to_csv(fname, index=False)
-                rows_to_write = [df_up.columns.astype(str).tolist()] + df_up.astype(str).values.tolist()
-                ws.update(values=rows_to_write, range_name="A1")
+                rows_to_write = [df_up.columns.astype(str).tolist()] + df_up.astype(str).replace([float("inf"), float("-inf")], "").fillna("").values.tolist()
+                ws.update(values=_sanitize_gsheet_matrix(rows_to_write), range_name="A1")
         st.session_state["gsheet_last_pull"] = time.time()
         return True
     except Exception as e:
