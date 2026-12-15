@@ -731,6 +731,21 @@ def _clean_history_df(path, df):
         df = df.drop_duplicates(subset=["Date", "sr_no"], keep="last")
     return df
 
+def _categorize_store_item(dept_val, eng_val, urdu_val):
+    d = str(dept_val or "").strip()
+    if d and d.lower() not in ("store register", "nan", "none", "general", ""):
+        return d
+    txt = f"{eng_val} {urdu_val}".lower()
+    if any(k in txt for k in ["refractory", "lining", "لائننگ", "magnesite", "میگنیسائٹ", "mashro", "مشرو", "nozzle", "نوزل", "slide gate", "سلائیڈ", "brick", "اینٹ", "garhi", "گڑھی", "گرم", "crucible", "کروسیبل", "glassy", "گلاسی"]):
+        return "Refractory"
+    if any(k in txt for k in ["fuel", "diesel", "petrol", "oxy", "oxygen", "آکسیجن", "lpg", "gas", "گیس", "lancing", "لانسنگ", "cutter", "کٹر", "oil", "آئل"]):
+        return "Fuel Oil"
+    if any(k in txt for k in ["chemical", "کیمیکل", "acid", "ایسڈ", "silica", "سلیکا", "seed", "سیڈ", "paint", "پینٹ", "thinner", "تھنر", "argon", "آرگن"]):
+        return "Chemical"
+    if any(k in txt for k in ["mechanical", "مکینیکل", "bearing", "بیرنگ", "welding", "ویلڈنگ", "bolt", "نٹ", "valve", "والو", "coil", "کوائل", "pipe", "پائپ", "motor", "موٹر", "gear", "گیئر", "plate", "پلیٹ"]):
+        return "Mechanical"
+    return "General"
+
 def load_csv(path):
     if path == HEATS_HISTORY_FILE and os.path.exists("seed_heats_history.csv"):
         cur = pd.read_csv(path) if (os.path.exists(path) and os.path.getsize(path) > 0) else pd.DataFrame()
@@ -2745,6 +2760,11 @@ with tab_store:
             c_dates = sort_date_strings(daily_cons_df["Date"].tolist(), ["All Dates"])
             sel_c_date = st.selectbox("Filter Daily Consumption by Date", c_dates, key="daily_cons_date_sel")
             disp_cons = daily_cons_df.copy() if sel_c_date == "All Dates" else daily_cons_df[daily_cons_df["Date"] == sel_c_date].copy()
+            if "Department" in disp_cons.columns:
+                disp_cons["Department"] = disp_cons.apply(
+                    lambda r: _categorize_store_item(r.get("Department", ""), r.get("Item (English)", ""), r.get("Item (Urdu)", "")),
+                    axis=1
+                )
             for col_chk in ["Item (Urdu)", "Item (English)"]:
                 if col_chk in disp_cons.columns:
                     disp_cons = disp_cons[~disp_cons[col_chk].astype(str).str.contains("کل خرچ|کل رقم|Total Expense|Grand Total|Total Consumption|^Total$", case=False, na=False)]
