@@ -3982,7 +3982,8 @@ def main() -> None:
 
                     sec_df[["Direction", "Summary"]] = sec_df.apply(_enrich_gate_row, axis=1)
                     if st.checkbox("Hide untranscribed empty audio/photo stubs", value=True, key="hide_empty_gate_stubs"):
-                        sec_df = sec_df[sec_df["Summary"].astype(str).str.strip() != ""].copy()
+                        s_clean = sec_df["Summary"].astype(str).str.strip()
+                        sec_df = sec_df[(s_clean != "") & (~s_clean.str.lower().str.startswith("www."))].copy()
                     if "Date" in sec_df.columns and "Time" in sec_df.columns:
                         sec_df["_sort_dt"] = pd.to_datetime(
                             sec_df["Date"].astype(str).str.strip() + " " + sec_df["Time"].astype(str).str.strip(),
@@ -4039,6 +4040,17 @@ def main() -> None:
                     if f_dir != "All":
                         disp_sec = disp_sec[disp_sec["Dir_Clean"] == f_dir]
 
+                    if "Date" in disp_sec.columns and "Time" in disp_sec.columns:
+                        disp_sec = disp_sec.copy()
+                        disp_sec["_t_sort"] = pd.to_datetime(
+                            disp_sec["Date"].astype(str).str.strip() + " " + disp_sec["Time"].astype(str).str.strip(),
+                            dayfirst=True,
+                            format="mixed",
+                            errors="coerce",
+                        )
+                        disp_sec = disp_sec.sort_values(by="_t_sort", ascending=False, na_position="last").drop(
+                            columns=["_t_sort"]
+                        )
                     disp_cols = [
                         c
                         for c in [
