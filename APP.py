@@ -3114,13 +3114,25 @@ with tab_gate:
 
                 sec_df["Category"] = sec_df.apply(_classify_gate_row, axis=1)
                 sec_df.columns = [str(c).strip() for c in sec_df.columns]
-                def _detect_dir(row):
-                    for v in row.values:
-                        s = str(v).strip().upper()
-                        if s in ("IN", "OUT", "CHECK", "NEEDS CHECK"):
-                            return "CHECK" if s == "NEEDS CHECK" else s
-                    return "CHECK"
-                sec_df["Direction"] = sec_df.apply(_detect_dir, axis=1)
+                def _enrich_gate_row(row):
+                    vals = [str(v).strip() for v in row.values if str(v).strip() and str(v).strip().lower() not in ("nan", "none", "voice note", "photo", "text")]
+                    full_txt = " | ".join(vals)
+                    low = full_txt.lower()
+                    direction = "CHECK"
+                    for v in vals:
+                        u = v.upper()
+                        if u in ("IN", "OUT", "CHECK", "NEEDS CHECK"):
+                            direction = "CHECK" if u == "NEEDS CHECK" else u
+                            break
+                    if direction == "CHECK":
+                        if any(k in low for k in ["entered", "entering", "came in", "arrived", "coming in", "inside", "entry", "gate in", "آیا", "داخل"]):
+                            direction = "IN"
+                        elif any(k in low for k in ["exited", "exiting", "left", "went out", "going out", "departed", "dispatched", "gate out", "گیا", "باہر"]):
+                            direction = "OUT"
+                    long_notes = [v for v in vals if len(v) > 18 and not v.endswith((".ogg", ".jpg", ".jpeg", ".png", ".mp3", ".m4a"))]
+                    summary_txt = long_notes[-1] if long_notes else (vals[-1] if vals else "")
+                    return pd.Series([direction, summary_txt])
+                sec_df[["Direction", "Summary"]] = sec_df.apply(_enrich_gate_row, axis=1)
                 sec_df["Dir_Clean"] = sec_df["Direction"]
                 if "Date" in sec_df.columns:
                     sec_df["Date"] = sec_df["Date"].astype(str).apply(normalize_date_str)
