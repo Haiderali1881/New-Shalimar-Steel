@@ -1020,14 +1020,14 @@ EXPECTED_GATE_HEADERS = [
     "Date",
     "Time",
     "Category",
-    "Sender",
+    "Direction",
     "Employee_Name",
     "Vehicle_No",
-    "Material",
     "Summary",
-    "Weight_Qty",
+    "Sender",
+    "Media_Type",
     "Gate_Pass_No",
-    "Direction",
+    "Media_File",
 ]
 
 
@@ -3856,202 +3856,92 @@ def main() -> None:
                 _fetch_live_gate_df.clear()
             sec_df = _fetch_live_gate_df()
             if not sec_df.empty:
-                if not sec_df.empty:
+                sec_df.columns = [str(c).strip() for c in sec_df.columns]
+                if "Category" in sec_df.columns:
+                    sec_df["Category"] = sec_df["Category"].astype(str).str.strip().replace({"": "Employee", "nan": "Employee"})
+                else:
+                    sec_df["Category"] = "Employee"
 
-                    def _classify_gate_row(row):
-                        """Classify a security_gate_log row as 'Employee' or 'Vehicle'."""
-                        summary = str(row.get("Summary", "")).lower()
-                        media = str(row.get("Media_Type", "")).lower()
-                        ident = str(row.get("Vehicle_No", "")).strip()
-                        mat = str(row.get("Material", "")).lower()
-
-                        if (
-                            summary.startswith("employee")
-                            or "photo + voice" in summary
-                            or "unidentified staff" in ident.lower()
-                        ):
-                            return "Employee"
-                        if any(
-                            k in mat
-                            for k in [
-                                "guard",
-                                "supervisor",
-                                "operator",
-                                "staff",
-                                "admin",
-                                "manager",
-                                "worker",
-                                "helper",
-                                "fitter",
-                                "electrician",
-                            ]
-                        ):
-                            return "Employee"
-                        if any(
-                            k in summary
-                            for k in [
-                                "vehicle",
-                                "truck",
-                                "trolley",
-                                "trailer",
-                                "loader",
-                                "scrap",
-                                "billet",
-                                "gate pass",
-                                "weighbridge",
-                            ]
-                        ):
-                            return "Vehicle"
-                        if re.match(r"^[A-Za-z]{2,4}[\s\-]?\d{2,4}$", ident):
-                            return "Vehicle"
-                        if any(k in media for k in ["photo", "voice"]):
-                            return "Employee"
-                        return "Vehicle" if ident else "Employee"
-
-                    sec_df["Category"] = sec_df.apply(_classify_gate_row, axis=1)
-                    sec_df.columns = [str(c).strip() for c in sec_df.columns]
-
-                    def _enrich_gate_row(row):
-                        all_vals = [str(v).strip() for v in row.values if str(v).strip() and str(v).strip().lower() not in ("nan", "none")]
-                        sender_val = ""
-                        media_val = "Text"
-                        for v in all_vals:
-                            vl = v.lower()
-                            if vl.startswith("www.") or ("@" in v and "." in v):
-                                sender_val = v
-                            if vl.startswith("ptt_") or vl.endswith((".ogg", ".opus", ".mp3", ".m4a")) or vl == "voice note":
-                                media_val = "Voice Note"
-                            elif vl.startswith("img_") or vl.endswith((".jpg", ".jpeg", ".png", ".webp")) or vl == "photo":
-                                media_val = "Photo"
-                        if not sender_val:
-                            raw_s = str(row.get("Sender", "") or "").strip()
-                            if raw_s and not raw_s.lower().startswith(("ptt_", "img_", "msg_")) and raw_s.lower() not in ("nan", "none"):
-                                sender_val = raw_s
-
-                        raw_summary = str(row.get("Weight_Qty", "") or "").strip()
-                        if raw_summary.lower() in ("nan", "none") or raw_summary.lower().startswith(("www.", "ptt_", "img_", "msg_")):
-                            raw_summary = ""
-                        vals = [
-                            v for v in all_vals
-                            if v.lower() not in ("voice note", "photo", "text", "employee", "vehicle", "in", "out", "check")
-                            and not v.lower().startswith(("www.", "ptt_", "img_", "msg_"))
-                            and not v.lower().endswith((".ogg", ".opus", ".jpg", ".jpeg", ".png", ".mp3", ".m4a"))
-                        ]
-                        if not raw_summary:
-                            notes = [v for v in vals if len(v) > 12]
-                            raw_summary = notes[-1] if notes else ""
-                        low = f"{raw_summary} | {' | '.join(vals)}".lower()
-                        direction = "CHECK"
-                        for v in all_vals:
-                            u = v.upper()
-                            if u in ("IN", "OUT", "CHECK", "NEEDS CHECK"):
-                                direction = "CHECK" if u == "NEEDS CHECK" else u
-                                break
-                        if direction == "CHECK":
-                            if any(k in low for k in ["entered", "entering", "came in", "came to", "arrived", "coming in", "inside", "entry", "gate in", "on duty", "present", "reported", "آیا", "داخل", "حاضر"]):
-                                direction = "IN"
-                            elif any(k in low for k in ["exited", "exiting", "left", "went out", "went home", "going out", "departed", "dispatched", "gate out", "off duty", "leave", "گیا", "باہر", "چھٹی"]):
-                                direction = "OUT"
-                        return pd.Series([direction, raw_summary, media_val, sender_val])
-                    sec_df[["Direction", "Summary", "Media", "Sender"]] = sec_df.apply(_enrich_gate_row, axis=1)
-                    sec_df["Dir_Clean"] = sec_df["Direction"]
-                    if "Date" in sec_df.columns:
-                        sec_df["Date"] = sec_df["Date"].astype(str).apply(normalize_date_str)
-                        all_g_dates = sort_date_strings(sec_df["Date"].tolist())
-                        today_g = all_g_dates[0] if all_g_dates else ""
-                        g_opts = (
-                            [f"Today ({today_g}) — Live 24h"]
-                            + [d for d in all_g_dates if d != today_g]
-                            + ["All Dates (Full Archive)"]
-                        )
-                        sel_g_date = st.selectbox(
-                            "📅 Gate Log Date (Live 24h default — select past date to pull archive)",
-                            g_opts,
-                            key="gate_archive_date_sel",
-                        )
-                        if sel_g_date.startswith("Today ("):
-                            sec_df = sec_df[sec_df["Date"] == today_g].copy()
-                        elif sel_g_date != "All Dates (Full Archive)":
-                            sec_df = sec_df[sec_df["Date"] == sel_g_date].copy()
-
-                    emp_df = sec_df[sec_df["Category"] == "Employee"]
-                    veh_df = sec_df[sec_df["Category"] == "Vehicle"]
-
-                    k1, k2, k3, k4, k5 = st.columns(5)
-                    k1.metric(
-                        "👷 Employees IN", int((emp_df["Dir_Clean"] == "IN").sum()), delta=f"{len(emp_df)} staff logs"
+                if "Direction" in sec_df.columns:
+                    sec_df["Direction"] = (
+                        sec_df["Direction"]
+                        .astype(str)
+                        .str.strip()
+                        .str.upper()
+                        .replace({"": "CHECK", "NAN": "CHECK", "NEEDS CHECK": "CHECK"})
                     )
-                    k2.metric("🚪 Employees OUT", int((emp_df["Dir_Clean"] == "OUT").sum()))
-                    k3.metric(
-                        "🚛 Vehicles IN", int((veh_df["Dir_Clean"] == "IN").sum()), delta=f"{len(veh_df)} vehicle logs"
-                    )
-                    k4.metric("🚚 Vehicles OUT", int((veh_df["Dir_Clean"] == "OUT").sum()))
-                    k5.metric("⚠️ Needs Check", int((sec_df["Dir_Clean"] == "CHECK").sum()))
+                else:
+                    sec_df["Direction"] = "CHECK"
+                sec_df["Dir_Clean"] = sec_df["Direction"]
 
-                    fc1, fc2 = st.columns([2, 2])
-                    f_cat = fc1.radio("Entry Type", ["All", "Employee", "Vehicle"], horizontal=True, key="gate_cat_radio")
-                    f_dir = fc2.radio(
-                        "Filter Movement", ["All", "IN", "OUT", "CHECK"], horizontal=True, key="gate_dir_radio"
+                if "Date" in sec_df.columns:
+                    sec_df["Date"] = sec_df["Date"].astype(str).apply(normalize_date_str)
+                    all_g_dates = sort_date_strings(sec_df["Date"].tolist())
+                    today_g = all_g_dates[0] if all_g_dates else ""
+                    g_opts = (
+                        [f"Today ({today_g}) — Live 24h"]
+                        + [d for d in all_g_dates if d != today_g]
+                        + ["All Dates (Full Archive)"]
+                    )
+                    sel_g_date = st.selectbox(
+                        "📅 Gate Log Date (Live 24h default — select past date to pull archive)",
+                        g_opts,
+                        key="gate_archive_date_sel",
+                    )
+                    if sel_g_date.startswith("Today ("):
+                        sec_df = sec_df[sec_df["Date"] == today_g].copy()
+                    elif sel_g_date != "All Dates (Full Archive)":
+                        sec_df = sec_df[sec_df["Date"] == sel_g_date].copy()
+
+                emp_df = sec_df[sec_df["Category"] == "Employee"]
+                veh_df = sec_df[sec_df["Category"] == "Vehicle"]
+
+                k1, k2, k3, k4, k5 = st.columns(5)
+                k1.metric("👷 Employees IN", int((emp_df["Dir_Clean"] == "IN").sum()), delta=f"{len(emp_df)} staff logs")
+                k2.metric("🚪 Employees OUT", int((emp_df["Dir_Clean"] == "OUT").sum()))
+                k3.metric("🚛 Vehicles IN", int((veh_df["Dir_Clean"] == "IN").sum()), delta=f"{len(veh_df)} vehicle logs")
+                k4.metric("🚚 Vehicles OUT", int((veh_df["Dir_Clean"] == "OUT").sum()))
+                k5.metric("⚠️ Needs Check", int((sec_df["Dir_Clean"] == "CHECK").sum()))
+
+                fc1, fc2 = st.columns([2, 2])
+                f_cat = fc1.radio("Entry Type", ["All", "Employee", "Vehicle"], horizontal=True, key="gate_cat_radio")
+                f_dir = fc2.radio("Filter Movement", ["All", "IN", "OUT", "CHECK"], horizontal=True, key="gate_dir_radio")
+
+                disp_sec = sec_df.copy()
+                if f_cat != "All":
+                    disp_sec = disp_sec[disp_sec["Category"] == f_cat]
+                if f_dir != "All":
+                    disp_sec = disp_sec[disp_sec["Dir_Clean"] == f_dir]
+
+                if "Date" in disp_sec.columns and "Time" in disp_sec.columns:
+                    disp_sec["_dt_desc"] = pd.to_datetime(
+                        disp_sec["Date"].astype(str).str.strip() + " " + disp_sec["Time"].astype(str).str.strip(),
+                        dayfirst=True,
+                        format="mixed",
+                        errors="coerce",
+                    )
+                    disp_sec = disp_sec.sort_values(by="_dt_desc", ascending=False, na_position="last").drop(
+                        columns=["_dt_desc"]
                     )
 
-                    disp_sec = sec_df.copy()
-                    if f_cat != "All":
-                        disp_sec = disp_sec[disp_sec["Category"] == f_cat]
-                    if f_dir != "All":
-                        disp_sec = disp_sec[disp_sec["Dir_Clean"] == f_dir]
-
-                    if "Date" in disp_sec.columns and "Time" in disp_sec.columns:
-                        disp_sec = disp_sec.copy()
-                        disp_sec["_t_sort"] = pd.to_datetime(
-                            disp_sec["Date"].astype(str).str.strip() + " " + disp_sec["Time"].astype(str).str.strip(),
-                            dayfirst=True,
-                            format="mixed",
-                            errors="coerce",
-                        )
-                        disp_sec = disp_sec.sort_values(by="_t_sort", ascending=False, na_position="last").drop(
-                            columns=["_t_sort"]
-                        )
-                    disp_cols = [
-                        c
-                        for c in [
-                            "Date",
-                            "Time",
-                            "Category",
-                            "Direction",
-                            "Summary",
-                            "Sender",
-                        ]
-                        if c in disp_sec.columns
+                disp_cols = [
+                    c
+                    for c in [
+                        "Date",
+                        "Time",
+                        "Category",
+                        "Direction",
+                        "Employee_Name",
+                        "Vehicle_No",
+                        "Summary",
+                        "Media_Type",
+                        "Sender",
                     ]
-                    if "Summary" in disp_sec.columns:
-                        disp_sec = disp_sec.copy()
-                        s_str = disp_sec["Summary"].astype(str).str.strip()
-                        is_sender = s_str.str.lower().str.contains("www\.|muhammadidrees|@", regex=True, na=False)
-                        if "Sender" not in disp_sec.columns:
-                            disp_sec["Sender"] = ""
-                        disp_sec.loc[is_sender & (disp_sec["Sender"].astype(str).str.strip() == ""), "Sender"] = s_str[is_sender]
-                        disp_sec.loc[is_sender, "Summary"] = ""
-                    disp_cols = [c for c in ["Date", "Time", "Category", "Direction", "Summary", "Media", "Sender"] if c in disp_sec.columns]
-                    if "Date" in disp_sec.columns and "Time" in disp_sec.columns:
-                        disp_sec = disp_sec.copy()
-                        disp_sec["_dt_desc"] = pd.to_datetime(
-                            disp_sec["Date"].astype(str).str.strip() + " " + disp_sec["Time"].astype(str).str.strip(),
-                            dayfirst=True,
-                            format="mixed",
-                            errors="coerce",
-                        )
-                        disp_sec = disp_sec.sort_values(by="_dt_desc", ascending=False, na_position="last").drop(columns=["_dt_desc"])
-                    disp_cols = [c for c in ["Date", "Time", "Category", "Direction", "Summary", "Media", "Sender"] if c in disp_sec.columns]
-                    if "Date" in disp_sec.columns and "Time" in disp_sec.columns:
-                        disp_sec = disp_sec.copy()
-                        disp_sec["_dt_desc"] = pd.to_datetime(
-                            disp_sec["Date"].astype(str).str.strip() + " " + disp_sec["Time"].astype(str).str.strip(),
-                            dayfirst=True,
-                            format="mixed",
-                            errors="coerce",
-                        )
-                        disp_sec = disp_sec.sort_values(by="_dt_desc", ascending=False, na_position="last").drop(columns=["_dt_desc"])
-                    st.dataframe(disp_sec[disp_cols], use_container_width=True, hide_index=True)
+                    if c in disp_sec.columns
+                ]
+                st.dataframe(disp_sec[disp_cols], use_container_width=True, hide_index=True)
+            else:
+                st.info("No live gate security logs received yet.")
 
         _render_live_gate_panel()
 
