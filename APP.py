@@ -7,7 +7,9 @@ import pandas as pd
 from PIL import Image
 from google import genai
 from pydantic import BaseModel
+from typing import Any, cast
 import openpyxl
+from openpyxl.utils import get_column_letter
 from openpyxl.styles import Font, Alignment, Border, Side, PatternFill
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
@@ -397,8 +399,8 @@ def build_company_excel(data: DailyLabReport, df: pd.DataFrame, water_df: pd.Dat
     if not water_df.empty:
         ws.merge_cells(start_row=s_row - 1, start_column=17, end_row=s_row - 1, end_column=22)
         ws.cell(row=s_row - 1, column=17, value="WATER REPORT").font = bold_cell
-        for idx, wr in water_df.iterrows():
-            r_num = s_row + int(idx)
+        for row_offset, wr in enumerate(water_df.to_dict("records")):
+            r_num = s_row + row_offset
             ws.merge_cells(start_row=r_num, start_column=17, end_row=r_num, end_column=18)
             ws.cell(row=r_num, column=17, value=wr.get("parameter", "")).font = bold_cell
             ws.cell(row=r_num, column=19, value=f"In: {wr.get('inlet', '')}").font = cell_font
@@ -410,7 +412,7 @@ def build_company_excel(data: DailyLabReport, df: pd.DataFrame, water_df: pd.Dat
                 ws.cell(row=r_num, column=bc).alignment = center
 
     for col in ws.columns:
-        col_letter = openpyxl.utils.get_column_letter(col[0].column)
+        col_letter = get_column_letter(col[0].column)
         ws.column_dimensions[col_letter].width = 11
 
     out = io.BytesIO()
@@ -1339,12 +1341,12 @@ with tab_home:
     weighted_simn_ton = (simn_consumed / total_prod_t) if total_prod_t else 0.0
     avg_daily_simn = (simn_consumed / days_logged) if days_logged else 0.0
 
-    valid_ftemp = f_h["furnace_temp"][f_h["furnace_temp"] > 1000] if not f_h.empty else pd.Series([], dtype=float)
-    valid_ltemp = f_h["ladle_temp"][f_h["ladle_temp"] > 1000] if not f_h.empty else pd.Series([], dtype=float)
+    valid_ftemp = f_h["furnace_temp"][f_h["furnace_temp"] > 1000] if not f_h.empty else pd.Series(dtype="float64")
+    valid_ltemp = f_h["ladle_temp"][f_h["ladle_temp"] > 1000] if not f_h.empty else pd.Series(dtype="float64")
     avg_f_temp = float(valid_ftemp.mean()) if not valid_ftemp.empty else 0.0
     avg_l_temp = float(valid_ltemp.mean()) if not valid_ltemp.empty else 0.0
 
-    nonzero_simn = d_df[d_df["Closing_SiMn"] > 0]["Closing_SiMn"] if not d_df.empty else pd.Series([], dtype=float)
+    nonzero_simn = d_df[d_df["Closing_SiMn"] > 0]["Closing_SiMn"] if not d_df.empty else pd.Series(dtype="float64")
     latest_simn_bal = (
         float(cm_df.iloc[-1]["Mn_Closing_kg"])
         if not cm_df.empty
@@ -1366,7 +1368,7 @@ with tab_home:
 
     total_solar_u = float(f_d["Solar_Units"].sum()) if (not f_d.empty and "Solar_Units" in f_d.columns) else 0.0
     valid_wapda_s = (
-        f_d["WAPDA_Units"].abs() if (not f_d.empty and "WAPDA_Units" in f_d.columns) else pd.Series([], dtype=float)
+        f_d["WAPDA_Units"].abs() if (not f_d.empty and "WAPDA_Units" in f_d.columns) else pd.Series(dtype="float64")
     )
     valid_wapda_s = valid_wapda_s[(valid_wapda_s > 0) & (valid_wapda_s < 100000)]
     total_clean_wapda = float(valid_wapda_s.sum())
@@ -1865,7 +1867,7 @@ with tab_home:
     st.divider()
 
     master_xl = io.BytesIO()
-    with pd.ExcelWriter(master_xl, engine="openpyxl") as writer:
+    with pd.ExcelWriter(cast(Any, master_xl), engine="openpyxl") as writer:
         compiled_inventory.to_excel(writer, index=False, sheet_name="Compiled Summary")
         if not grade_summary.empty:
             grade_summary.to_excel(writer, index=False, sheet_name="Grade Breakdown")
@@ -2231,12 +2233,12 @@ with tab_single:
         m4.metric("Si-Mn Balance", f"{(data.opening_simn - data.consumed_simn):g}")
         m5.metric("WAPDA Units", f"{data.wapda_off - data.wapda_on}")
 
-        day_grades = df.groupby("Grade_Category", as_index=False).agg(
-            Heats=("sr_no", "count"),
-            Tons=("Calc_Heat_Weight", "sum"),
-            SiMn_kg=("si_mn", "sum"),
-            Units=("h_total_unit", "sum"),
-        )
+        day_grades = df.groupby("Grade_Category", as_index=False).agg(**{
+            "Heats": ("sr_no", "count"),
+            "Tons": ("Calc_Heat_Weight", "sum"),
+            "SiMn_kg": ("si_mn", "sum"),
+            "Units": ("h_total_unit", "sum"),
+        })
         st.caption(
             "🏷️ Daily Billet Grade Summary (Inspect full Heats, Chemistry & Power tables inside the **Grade Analytics** tab)"
         )
@@ -2301,7 +2303,7 @@ with tab_bulk:
             processed_log = []
 
             with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
-                for idx, up_file in enumerate(bulk_files):
+                for idx, up_file in enumerate(cast(list[Any], bulk_files)):
                     status_box.info(f"Processing **{idx + 1} of {len(bulk_files)}**: `{up_file.name}`...")
                     try:
                         img = Image.open(up_file)
@@ -2900,7 +2902,7 @@ with tab_scrap:
                     s_prog = st.progress(0)
                     s_status = st.empty()
                     s_log = []
-                    for idx, sf in enumerate(sc_files):
+                    for idx, sf in enumerate(cast(list[Any], sc_files)):
                         s_status.info(f"Processing **{idx + 1} of {len(sc_files)}**: `{sf.name}`...")
                         try:
                             s_rep = extract_scrap_image(client, Image.open(sf))
@@ -2998,7 +3000,7 @@ with tab_scrap:
             st.dataframe(sv_df, use_container_width=True, hide_index=True)
 
         scrap_xl = io.BytesIO()
-        with pd.ExcelWriter(scrap_xl, engine="openpyxl") as writer:
+        with pd.ExcelWriter(cast(Any, scrap_xl), engine="openpyxl") as writer:
             sd_df.to_excel(writer, index=False, sheet_name="Daily Summary")
             sv_df.to_excel(writer, index=False, sheet_name="Vehicle Log")
         st.download_button(
@@ -3118,9 +3120,9 @@ with tab_comm:
 
             if "billet_grade" in filt_dp.columns and "billet_size" in filt_dp.columns:
                 st.markdown("### 📊 Dispatch Breakdown by Billet Grade & Size")
-                gs_sum = filt_dp.groupby(["billet_grade", "billet_size"], as_index=False).agg(
-                    Dispatches=("party_name", "count"), Total_PCS=("pcs", "sum"), Total_Weight_kg=("weight_kg", "sum")
-                )
+                gs_sum = filt_dp.groupby(["billet_grade", "billet_size"], as_index=False).agg(**{
+                    "Dispatches": ("party_name", "count"), "Total_PCS": ("pcs", "sum"), "Total_Weight_kg": ("weight_kg", "sum")
+                })
                 gs_sum["Total_Tons"] = gs_sum["Total_Weight_kg"] / 1000.0
                 st.dataframe(gs_sum, use_container_width=True, hide_index=True)
 
@@ -3510,7 +3512,7 @@ with tab_store:
             if c in cons_df.columns
         ]
         store_xl = io.BytesIO()
-        with pd.ExcelWriter(store_xl, engine="openpyxl") as writer:
+        with pd.ExcelWriter(cast(Any, store_xl), engine="openpyxl") as writer:
             dept_clean.to_excel(writer, index=False, sheet_name="Departments")
             inv_df[inv_cols].rename(columns=pretty_names).to_excel(writer, index=False, sheet_name="Inventory")
             cons_df[cons_cols].rename(columns={**pretty_names, "closing_amount": "Expense Amount (Rs)"}).to_excel(
