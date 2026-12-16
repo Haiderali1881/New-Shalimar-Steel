@@ -1937,6 +1937,8 @@ def main() -> None:
         p_ton_units: float = 0.0
         h_total_unit: float = 0.0
         notes: str = ""
+        ni_pct: float = 0.0
+        fe_pct: float = 0.0
 
 
     def extract_ladle_slip(client, image: Image.Image) -> LadleSlipExtraction:
@@ -1995,9 +1997,9 @@ def main() -> None:
             "P_pct": slip.p_pct,
             "S_pct": slip.s_pct,
             "Cr_pct": slip.cr_pct,
-            "Ni_pct": "",
+            "Ni_pct": slip.ni_pct,
             "Cu_pct": slip.cu_pct,
-            "Fe_pct": "",
+            "Fe_pct": slip.fe_pct,
             "Billet_125x125": slip.strand1_pcs_expr,
             "Billet_150x150": slip.strand2_pcs_expr,
             "Sender": sender,
