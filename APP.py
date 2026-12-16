@@ -1977,31 +1977,33 @@ def main() -> None:
 
 
     def _append_ladle_slip_row(slip: LadleSlipExtraction, sender: str = "Manual Upload"):
-        wt_tons = round(slip.heat_weight_kg / 1000.0, 3) if slip.heat_weight_kg > 100 else round(slip.heat_weight_kg, 3)
-        row = {
+        wt_kg = round(slip.heat_weight_kg * 1000.0, 1) if 0 < slip.heat_weight_kg <= 100 else round(slip.heat_weight_kg, 1)
+        now_pkt = pd.Timestamp.now(tz="Asia/Karachi").strftime("%H:%M:%S")
+        sheet_row = {
             "Date": normalize_date_str(slip.report_date),
+            "Analysis_Time": now_pkt,
             "Heat_No": str(slip.sr_no).strip(),
-            "Grade": str(slip.grade).strip() or "GIRDER",
-            "ON_Time": slip.time_on,
-            "OFF_Time": slip.time_off,
-            "Total_Time": slip.total_time,
-            "Heat_Weight_T": wt_tons,
-            "P_Ton_Units": slip.p_ton_units,
-            "Total_Units": slip.h_total_unit,
-            "Strand2_PCS": slip.strand2_pcs_expr,
-            "Strand1_PCS": slip.strand1_pcs_expr,
-            "C": slip.c_pct,
-            "Si": slip.si_pct,
-            "Mn": slip.mn_pct,
-            "P": slip.p_pct,
-            "S": slip.s_pct,
-            "Cr": slip.cr_pct,
-            "Cu": slip.cu_pct,
-            "Sn": slip.sn_pct,
+            "Sample_Grade": str(slip.grade).strip() or "GIRDER",
+            "Time_ON": slip.time_on,
+            "Time_OFF": slip.time_off,
+            "Total_Duration": slip.total_time,
+            "Weight_Kg": wt_kg,
+            "Power_Units": slip.h_total_unit,
+            "C_pct": slip.c_pct,
+            "Si_pct": slip.si_pct,
+            "Mn_pct": slip.mn_pct,
+            "P_pct": slip.p_pct,
+            "S_pct": slip.s_pct,
+            "Cr_pct": slip.cr_pct,
+            "Ni_pct": "",
+            "Cu_pct": slip.cu_pct,
+            "Fe_pct": "",
+            "Billet_125x125": slip.strand1_pcs_expr,
+            "Billet_150x150": slip.strand2_pcs_expr,
             "Sender": sender,
         }
         df_existing = load_csv(INDIVIDUAL_HEATS_FILE)
-        df_new = pd.concat([df_existing, pd.DataFrame([row])], ignore_index=True)
+        df_new = pd.concat([df_existing, pd.DataFrame([sheet_row])], ignore_index=True)
         df_new.to_csv(INDIVIDUAL_HEATS_FILE, index=False)
         try:
             sh = get_gsheet_client()
@@ -2012,9 +2014,38 @@ def main() -> None:
                     if "individual_heats" in tabs
                     else sh.add_worksheet(title="individual_heats", rows=2000, cols=25)
                 )
-                if not ws.get_all_values():
-                    ws.append_row(list(row.keys()))
-                ws.append_row([str(v) for v in row.values()])
+                all_v = ws.get_all_values()
+                if not all_v:
+                    ws.append_row(list(sheet_row.keys()))
+                else:
+                    # Repair any previously shifted 20-col manual row where col 2 is Heat_No (e.g. "4") and col 3 is Grade
+                    for r_i, rv in enumerate(all_v[1:], start=2):
+                        if len(rv) >= 20 and str(rv[1]).strip().isdigit() and not str(rv[2]).strip().isdigit():
+                            fixed_r = [
+                                rv[0],
+                                "",
+                                rv[1],
+                                rv[2],
+                                rv[3],
+                                rv[4],
+                                rv[5],
+                                str(round(float(rv[6]) * 1000.0, 1)) if rv[6] and float(rv[6]) <= 100 else rv[6],
+                                rv[8],
+                                rv[11],
+                                rv[12],
+                                rv[13],
+                                rv[14],
+                                rv[15],
+                                rv[16],
+                                "",
+                                rv[17],
+                                "",
+                                rv[10],
+                                rv[9],
+                                rv[19] if len(rv) > 19 else "Manual Upload",
+                            ]
+                            ws.update(f"A{r_i}:U{r_i}", [fixed_r])
+                ws.append_row([str(v) for v in sheet_row.values()])
         except Exception:
             pass
         _fetch_live_individual_heats.clear()
@@ -2873,6 +2904,15 @@ def main() -> None:
 
     with tab_scrap:
         st.subheader("🏗️ Daily Scrap In Report & Yard Balance Ledger (Urdu + English)")
+        try:
+            _sh_sc = get_gsheet_client()
+            if _sh_sc:
+                _ws_sc = _sh_sc.worksheet("scrap_ledger")
+                _df_sc = _safe_sheet_df(_ws_sc)
+                if not _df_sc.empty:
+                    _df_sc.to_csv(SCRAP_LEDGER_FILE, index=False)
+        except Exception:
+            pass
         wa_scrap = load_csv(SCRAP_LEDGER_FILE)
         if not wa_scrap.empty:
             with st.expander(f"📲 Live WhatsApp Scrap Receipts ({len(wa_scrap)} entries)", expanded=True):
