@@ -2004,7 +2004,16 @@ def main() -> None:
             "Billet_150x150": slip.strand2_pcs_expr,
             "Sender": sender,
         }
+        def _norm_heat(h):
+            s = str(h or "").strip()
+            return str(int(s)) if s.isdigit() else s
+
         df_existing = load_csv(INDIVIDUAL_HEATS_FILE)
+        if not df_existing.empty and "Date" in df_existing.columns and "Heat_No" in df_existing.columns:
+            target_d = sheet_row["Date"]
+            target_h = _norm_heat(sheet_row["Heat_No"])
+            mask = (df_existing["Date"].apply(normalize_date_str) == target_d) & (df_existing["Heat_No"].apply(_norm_heat) == target_h)
+            df_existing = df_existing[~mask]
         df_new = pd.concat([df_existing, pd.DataFrame([sheet_row])], ignore_index=True)
         df_new.to_csv(INDIVIDUAL_HEATS_FILE, index=False)
         try:
@@ -3886,6 +3895,10 @@ def main() -> None:
                     df_live = _safe_sheet_df(ws)
                     if not df_live.empty:
                         df_live.to_csv(SECURITY_LOG_FILE, index=False)
+                        if not df_live.empty and "Date" in df_live.columns and "Heat_No" in df_live.columns:
+                            df_live["_norm_d"] = df_live["Date"].apply(normalize_date_str)
+                            df_live["_norm_h"] = df_live["Heat_No"].apply(lambda x: str(int(str(x).strip())) if str(x).strip().isdigit() else str(x).strip())
+                            df_live = df_live.drop_duplicates(subset=["_norm_d", "_norm_h"], keep="last").drop(columns=["_norm_d", "_norm_h"])
                         return df_live
             except Exception:
                 pass
