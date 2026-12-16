@@ -1941,16 +1941,20 @@ def main() -> None:
         fe_pct: float = 0.0
 
 
+    def _norm_heat_id(h) -> str:
+        s = str(h or "").strip()
+        return str(int(s)) if s.isdigit() else s
+
     def extract_ladle_slip(client, image: Image.Image) -> LadleSlipExtraction:
         prompt = (
-            "Extract all printed spectrometer data AND handwritten furnace/CCM notes from this New Shalimar Steel "
-            "Sample Analysis Data ladle slip. "
+            "Extract ALL printed spectrometer data AND ALL blue/black handwritten furnace & CCM notes from this New Shalimar Steel "
+            "Sample Analysis Data ladle slip. Look carefully at the bottom-left handwritten column! "
             "1. Convert Analysis Time (e.g. 2026-12-13 12:12:21) into DD-MM-YYYY format for report_date. "
-            "2. Extract printed mean Value percentages for C, Si, Mn, P, S, Cr, Cu, Sn, and normalize grade from Sample Name (e.g. GIRDER, A36, 1040). "
-            "3. Extract handwritten Heat # into sr_no, ON into time_on, OFF into time_off, Total into total_time. "
-            "4. Extract handwritten Weight into heat_weight_kg (in kg, e.g. 17880). "
-            "5. Extract handwritten Unit (e.g. 653) into p_ton_units, and compute h_total_unit = round(p_ton_units * (heat_weight_kg / 1000.0), 1) if p_ton_units < 1200 else p_ton_units. "
-            "6. Extract handwritten billet counts: put 125x125 or Strand #2 count into strand2_pcs_expr and 150x150 or Strand #1 count into strand1_pcs_expr."
+            "2. Extract printed mean Value percentages for C, Si, Mn, P, S, Cr, Ni, Cu, Fe, Sn, and normalize grade from Sample Name (e.g. GIRDER, A36, 1040). "
+            "3. Extract handwritten Heat # (e.g. 'Heat # 04' or 'Heat No (4)') into sr_no (digits only, e.g. '4'), ON into time_on, OFF into time_off, Total into total_time. "
+            "4. CRITICAL: Read the handwritten Weight line (written as 'Weight - 17150', 'Wt = 15449', 'Weight: 16059', etc.) into heat_weight_kg in kg (e.g. 17150). Never return 0 if a weight number is written. "
+            "5. CRITICAL: Read the handwritten Unit line right below Weight (written as 'Unit - 657', 'Units = 715', 'Unit: 662', etc.) into p_ton_units (e.g. 657). Never return 0 if a unit number is written. "
+            "6. Extract handwritten billet counts: put 125x125 count into strand2_pcs_expr and 150x150 count into strand1_pcs_expr."
         )
         return call_gemini_with_fallback(client, image, prompt, LadleSlipExtraction)
 
@@ -1966,6 +1970,7 @@ def main() -> None:
                     if "Date" in df_h.columns:
                         df_h["Date"] = df_h["Date"].apply(normalize_date_str)
                     if "Date" in df_h.columns and "Heat_No" in df_h.columns:
+                        df_h["Heat_No"] = df_h["Heat_No"].apply(_norm_heat_id)
                         df_h = df_h.drop_duplicates(subset=["Date", "Heat_No"], keep="last")
                     df_h.to_csv(INDIVIDUAL_HEATS_FILE, index=False)
                     return df_h
@@ -1974,6 +1979,7 @@ def main() -> None:
         df_local = load_csv(INDIVIDUAL_HEATS_FILE) if os.path.exists(INDIVIDUAL_HEATS_FILE) else pd.DataFrame()
         if not df_local.empty and "Date" in df_local.columns and "Heat_No" in df_local.columns:
             df_local["Date"] = df_local["Date"].apply(normalize_date_str)
+            df_local["Heat_No"] = df_local["Heat_No"].apply(_norm_heat_id)
             df_local = df_local.drop_duplicates(subset=["Date", "Heat_No"], keep="last")
         return df_local
 
@@ -1984,7 +1990,7 @@ def main() -> None:
         sheet_row = {
             "Date": normalize_date_str(slip.report_date),
             "Analysis_Time": now_pkt,
-            "Heat_No": str(slip.sr_no).strip(),
+            "Heat_No": _norm_heat_id(slip.sr_no),
             "Sample_Grade": str(slip.grade).strip() or "GIRDER",
             "Time_ON": slip.time_on,
             "Time_OFF": slip.time_off,
@@ -2056,6 +2062,11 @@ def main() -> None:
                                 rv[19] if len(rv) > 19 else "Manual Upload",
                             ]
                             ws.update(f"A{r_i}:U{r_i}", [fixed_r])
+                all_v2 = ws.get_all_values()
+                for r_del in range(len(all_v2), 1, -1):
+                    rv2 = all_v2[r_del - 1]
+                    if len(rv2) >= 3 and normalize_date_str(rv2[0]) == sheet_row["Date"] and _norm_heat_id(rv2[2]) == sheet_row["Heat_No"]:
+                        ws.delete_rows(r_del)
                 ws.append_row([str(v) for v in sheet_row.values()])
         except Exception:
             pass
