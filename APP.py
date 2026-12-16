@@ -1990,7 +1990,7 @@ def main() -> None:
             "Time_OFF": slip.time_off,
             "Total_Duration": slip.total_time,
             "Weight_Kg": wt_kg,
-            "Power_Units": slip.h_total_unit,
+            "Power_Units": slip.p_ton_units if getattr(slip, "p_ton_units", 0) else slip.h_total_unit,
             "C_pct": slip.c_pct,
             "Si_pct": slip.si_pct,
             "Mn_pct": slip.mn_pct,
